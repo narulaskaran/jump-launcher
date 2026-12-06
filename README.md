@@ -6,6 +6,8 @@ A small, fast, extensible macOS launcher built in native Swift 6 (AppKit, SwiftU
 
 Jump uses macOS Liquid Glass for its palette, stays under **40 MB** of idle RAM (Settings runs in a separate process that exits when you close it), and needs no Accessibility, Screen Recording, or Full Disk Access permissions.
 
+![Jump Liquid Glass palette demo](assets/demo.gif)
+
 ## What's built in
 
 - **App launcher** — fuzzy search with frecency ranking, inline ghost completion, and `⌘K` actions (Open, Quit, Force Quit, Restart, Reveal in Finder, Copy Path).
