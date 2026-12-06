@@ -34,9 +34,12 @@ final class LiquidSurfaceModel {
 
     private var wasShowingPills = false
     private var scrollOffset: CGFloat = 0
-    private var viewportHeight: CGFloat = LiquidMetrics.maxListHeight + LiquidMetrics.listVerticalBleed * 2
     private var currentRange: Range<Int> = 0..<0
     private var collapseCleanupTask: Task<Void, Never>?
+
+    private var maxScrollOffset: CGFloat {
+        max(0, scrollContent.height - LiquidMetrics.maxListHeight)
+    }
 
     /// Cached snapshot for scroll-driven slot recycling without touching `PaletteState` observation.
     private var cachedItems: [PaletteItem] = []
@@ -142,16 +145,12 @@ final class LiquidSurfaceModel {
     }
 
     func updateScrollOffset(_ offsetY: CGFloat) {
-        let clampedOffset = max(0, offsetY)
-        guard abs(clampedOffset - self.scrollOffset) > 0.5 else { return }
-        self.scrollOffset = clampedOffset
-        guard wasShowingPills, !cachedItems.isEmpty else { return }
-        let nextRange = pillRange(
-            count: cachedItems.count,
-            hasInline: cachedHasInline,
-            offset: self.scrollOffset,
-            selectedIndex: cachedSelectedIndex
-        )
+        let clampedOffset = min(max(0, offsetY), maxScrollOffset)
+        guard scrollOffset != clampedOffset else { return }
+        scrollOffset = clampedOffset
+        guard wasShowingPills else { return }
+        updateEdgeFade()
+        let nextRange = pillRange(count: cachedItems.count, hasInline: cachedHasInline)
         guard nextRange != currentRange else { return }
         currentRange = nextRange
         applySlotsForCurrentRange(
@@ -161,7 +160,8 @@ final class LiquidSurfaceModel {
             confirming: cachedConfirming,
             actionsOpen: cachedActionsOpen,
             revealing: false,
-            justRevealed: false
+            justRevealed: false,
+            scrolling: true
         )
     }
 
@@ -222,32 +222,28 @@ final class LiquidSurfaceModel {
         if revealed {
             collapseCleanupTask?.cancel()
             collapseCleanupTask = nil
-            viewportHeight = layout.listHeight + LiquidMetrics.listVerticalBleed * 2
 
             if !chrome.isPillPoolMounted { chrome.isPillPoolMounted = true }
             if !listVisibility.showsPills { listVisibility.showsPills = true }
             if listVisibility.containerOpacity != 1 { listVisibility.containerOpacity = 1 }
-            if edgeFade.active != layout.listOverflows { edgeFade.active = layout.listOverflows }
             let targetContentHeight = max(layout.listContentHeight, 1)
             if scrollContent.height != targetContentHeight { scrollContent.height = targetContentHeight }
             let showNoResults = layout.showsNoResultsOnly
             if noResults.isVisible != showNoResults { noResults.isVisible = showNoResults }
 
             // Reset scroll to top only when query changed and we are actually scrolled down.
-            if (queryChanged || justRevealed) && scrollOffset > 0.5 {
+            if (queryChanged || justRevealed) && scrollOffset > 0 {
                 scrollOffset = 0
                 requestScroll(to: 0)
+            } else {
+                scrollOffset = min(scrollOffset, maxScrollOffset)
             }
 
             // Only scroll on selection move when the selected pill is outside the visible band.
             if selectionChanged && layout.listOverflows && !queryChanged {
-                ensureSelectionVisible(
-                    selectedIndex: selectedIndex,
-                    hasInline: hasInline,
-                    contentHeight: layout.listContentHeight,
-                    listOverflows: layout.listOverflows
-                )
+                ensureSelectionVisible(selectedIndex: selectedIndex, hasInline: hasInline)
             }
+            updateEdgeFade()
 
             // Inline math pill
             if let inline {
@@ -276,13 +272,7 @@ final class LiquidSurfaceModel {
                 inlineSlot.dripHidden = false
             }
 
-            let range = pillRange(
-                count: items.count,
-                hasInline: hasInline,
-                offset: scrollOffset,
-                selectedIndex: selectedIndex
-            )
-            currentRange = range
+            currentRange = pillRange(count: items.count, hasInline: hasInline)
             let shouldDrip = justRevealed && state.isRevealingPills && !snapshots
             applySlotsForCurrentRange(
                 items: items,
@@ -324,7 +314,7 @@ final class LiquidSurfaceModel {
         for slot in slots {
             slot.armForDrip(defaultStep: min(slot.id, 7))
         }
-        if scrollOffset > 0.5 {
+        if scrollOffset > 0 {
             scrollOffset = 0
             requestScroll(to: 0)
         }
@@ -337,7 +327,8 @@ final class LiquidSurfaceModel {
         confirming: Bool,
         actionsOpen: Bool,
         revealing: Bool,
-        justRevealed: Bool
+        justRevealed: Bool,
+        scrolling: Bool = false
     ) {
         let m = LiquidMetrics.self
         let snapshots = PaletteTheme.approximatesGlassForSnapshots
@@ -352,6 +343,10 @@ final class LiquidSurfaceModel {
         for slotID in 0..<Self.slotCount {
             let slot = slots[slotID]
             let index = assignedIndex[slotID]
+            let isAssigned = index >= 0
+            if scrolling && (isAssigned != slot.placement.isActive || (isAssigned && slot.itemIndex != index)) {
+                slot.placement.scrollReuseEpoch &+= 1
+            }
             if index >= 0 {
                 let item = items[index]
                 let tabHint = item.tabAction.map { PaletteRootContainerView.tabHintLabel(for: $0) }
@@ -439,14 +434,8 @@ final class LiquidSurfaceModel {
         }
     }
 
-    private func ensureSelectionVisible(
-        selectedIndex: Int,
-        hasInline: Bool,
-        contentHeight: CGFloat,
-        listOverflows: Bool
-    ) {
+    private func ensureSelectionVisible(selectedIndex: Int, hasInline: Bool) {
         let m = LiquidMetrics.self
-        let effectiveViewport = viewportHeight > 1 ? viewportHeight : (m.maxListHeight + m.listVerticalBleed * 2)
         let rowsOrigin: CGFloat = hasInline ? (m.inlinePillHeight + m.pillGap) : 0
         let rowTop: CGFloat
         let rowHeight: CGFloat
@@ -461,8 +450,8 @@ final class LiquidSurfaceModel {
         }
         let rowBottom = rowTop + rowHeight
         let topLimit = scrollOffset + m.listVerticalBleed
-        let bottomFade: CGFloat = listOverflows ? 28 : 0
-        let bottomLimit = scrollOffset + effectiveViewport - bottomFade
+        let bottomFade = scrollOffset < maxScrollOffset ? m.listBottomFadeHeight : 0
+        let bottomLimit = scrollOffset + m.listViewportHeight - bottomFade
 
         if rowTop < topLimit {
             let targetY = max(0, rowTop - m.listVerticalBleed)
@@ -471,8 +460,7 @@ final class LiquidSurfaceModel {
                 requestScroll(to: targetY)
             }
         } else if rowBottom > bottomLimit {
-            let maxScroll = max(0, (contentHeight + m.listVerticalBleed * 2) - effectiveViewport)
-            let targetY = min(maxScroll, rowBottom - effectiveViewport + bottomFade + m.listVerticalBleed)
+            let targetY = min(maxScrollOffset, rowBottom - m.listViewportHeight + bottomFade + m.listVerticalBleed)
             if abs(targetY - scrollOffset) > 0.5 {
                 scrollOffset = targetY
                 requestScroll(to: targetY)
@@ -485,35 +473,20 @@ final class LiquidSurfaceModel {
         scrollCommand.version &+= 1
     }
 
-    private func pillRange(
-        count: Int,
-        hasInline: Bool,
-        offset: CGFloat,
-        selectedIndex: Int
-    ) -> Range<Int> {
-        guard count > 0 else { return 0..<0 }
+    private func updateEdgeFade() {
+        let active = maxScrollOffset - scrollOffset > 0.5
+        if edgeFade.active != active { edgeFade.active = active }
+    }
+
+    private func pillRange(count: Int, hasInline: Bool) -> Range<Int> {
         let m = LiquidMetrics.self
-        var origin = m.listVerticalBleed
-        if hasInline { origin += m.inlinePillHeight + m.pillGap }
-        // At scroll offset 0, rows 0..<8 completely fill the 368 pt viewport
-        // (row 7 is already clipped under the edge fade); mount a 9th slot only
-        // when scrolled mid-row so typing/browse never pays for offscreen pills.
-        let maxMount = offset < 1 ? min(8, Self.slotCount) : Self.slotCount
-        let firstVisible = max(0, Int(floor((offset - origin) / m.pillStride)))
-        var first = firstVisible
-        var end = min(count, first + maxMount)
-        if end - first < maxMount {
-            first = max(0, end - maxMount)
-        }
-        if (0..<count).contains(selectedIndex) {
-            if selectedIndex < first {
-                first = selectedIndex
-                end = min(count, first + maxMount)
-            } else if selectedIndex >= end {
-                end = min(count, selectedIndex + 1)
-                first = max(0, end - maxMount)
-            }
-        }
+        let origin = m.listVerticalBleed + (hasInline ? m.inlinePillHeight + m.pillGap : 0)
+        // The pool follows the viewport during pointer scrolling. Keyboard
+        // navigation brings the selection into view through ensureSelectionVisible.
+        let top = scrollOffset - origin
+        let bottom = top + m.listViewportHeight
+        let first = min(count, max(0, Int(floor(top / m.pillStride))))
+        let end = min(count, Int(ceil(bottom / m.pillStride)))
         return first..<end
     }
 }
@@ -701,6 +674,7 @@ final class LiquidPillPlacementModel {
     @ObservationIgnored var useDripAnimation = false
     @ObservationIgnored var disableVisibilityAnimation = true
     var visibilityEpoch: UInt64 = 0
+    var scrollReuseEpoch: UInt64 = 0
     @ObservationIgnored var dripEpoch: UInt64 = 0
 
     init(id: Int) {

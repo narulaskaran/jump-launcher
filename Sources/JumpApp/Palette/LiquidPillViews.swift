@@ -86,7 +86,7 @@ struct LiquidPillList: View {
             } action: { _, offsetY in
                 model.updateScrollOffset(offsetY)
             }
-            .frame(width: m.pillWidth + m.listBleed * 2, height: m.maxListHeight + m.listVerticalBleed * 2)
+            .frame(width: m.pillWidth + m.listBleed * 2, height: m.listViewportHeight)
             .mask { LiquidEdgeFadeMask(model: model.edgeFade) }
             .background {
                 LiquidScrollBridgeView(command: model.scrollCommand, scrollPosition: $scrollPosition)
@@ -150,8 +150,7 @@ private struct LiquidScrollBridgeView: View {
     }
 }
 
-/// Bottom edge fade for an overflowing pill column. Observes only `LiquidEdgeFadeModel`
-/// so crossing the overflow threshold never re-evaluates `LiquidPillList.body`.
+/// Bottom edge fade while more pills remain below the viewport.
 @MainActor
 private struct LiquidEdgeFadeMask: View {
     var model: LiquidEdgeFadeModel
@@ -160,7 +159,7 @@ private struct LiquidEdgeFadeMask: View {
         VStack(spacing: 0) {
             Rectangle()
             LinearGradient(colors: [.black, model.active ? .clear : .black], startPoint: .top, endPoint: .bottom)
-                .frame(height: 28)
+                .frame(height: LiquidMetrics.listBottomFadeHeight)
         }
     }
 }
@@ -209,6 +208,12 @@ private struct LiquidPillSlotView: View {
         .animation(opacityAnimation, value: placement.visibilityEpoch)
         .offset(y: placement.yOffset)
         .animation(nil, value: placement.yOffset)
+        .transaction(value: placement.scrollReuseEpoch) { transaction in
+            // A recycled slot changes rows in one frame. Its old row's opacity
+            // and selection styling must never animate on the incoming row.
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .allowsHitTesting(active)
         .accessibilityHidden(!active)
     }
