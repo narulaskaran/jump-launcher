@@ -1,0 +1,19 @@
+.build/
+.swiftpm/
+build/
+DerivedData/
+.DS_Store
+*.xcuserdata
+*.xcuserstate
+.vscode/
+
+# Local project specs, notes, and design prototypes
+PROJECT.md
+docs/
+design/
+
+# Local secrets and certificates
+.env*
+*.p12
+*.pem
+*.cer
