@@ -359,6 +359,8 @@ enum LiquidMetrics {
     static let listVerticalBleed: CGFloat = 4
     /// Tallest visible pill column; past this it scrolls with an edge fade.
     static let maxListHeight: CGFloat = 368
+    static let listViewportHeight = maxListHeight + listVerticalBleed * 2
+    static let listBottomFadeHeight: CGFloat = 28
     static let selectedPillScale: CGFloat = 1.018
 
     private struct TextWidthKey: Hashable {

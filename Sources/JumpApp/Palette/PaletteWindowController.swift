@@ -1445,6 +1445,13 @@ extension PaletteWindowController {
             milliseconds(showDuration),
             NSStringFromRect(initial) as NSString
         ))
+        var browseScrollOK = true
+        if PaletteTheme.isGlass {
+            await step("↓ browse all on open") { key(125, String(UnicodeScalar(NSDownArrowFunctionKey)!)) }
+            browseScrollOK = await checkLiquidBrowseScroll()
+            lines.append("browse-all scroll ok=\(browseScrollOK)")
+            await step("esc (collapse browse)") { key(53, "\u{1b}") }
+        }
         await step("type 's' (first char)", settleMs: 200) { type("s") }
         await step("type 'sa'", settleMs: 200) { type("sa") }
         await step("type 'saf'", settleMs: 200) { type("saf") }
@@ -1531,8 +1538,40 @@ extension PaletteWindowController {
 
         lines.append("window resizes=\(resizes) moves=\(moves) after show()")
         hide()
-        let passed = resizes == 0 && moves == 0 && coldPostOK && coldBufferOK
+        let passed = resizes == 0 && moves == 0 && browseScrollOK && coldPostOK && coldBufferOK
         return (lines.joined(separator: "\n"), passed)
+    }
+
+    private func checkLiquidBrowseScroll() async -> Bool {
+        func scrollView(in view: NSView) -> NSScrollView? {
+            (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
+
+        guard let host = panel.contentView, let scroll = scrollView(in: host) else { return false }
+        let metrics = LiquidMetrics.self
+        let maxOffset = state.cachedLiquidLayout.listContentHeight - metrics.maxListHeight
+        guard maxOffset >= metrics.listViewportHeight else { return false }
+        let selection = state.selectedIndex
+        let surface = state.liquidSurface
+
+        func scrollTo(_ y: CGFloat) async {
+            let clip = scroll.contentView
+            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: y))
+            scroll.reflectScrolledClipView(clip)
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+
+        func shows(_ index: Int) -> Bool {
+            surface.slots.contains { $0.placement.isActive && $0.itemIndex == index }
+        }
+
+        await scrollTo(maxOffset / 2)
+        let middle = Int((maxOffset / 2 + metrics.listViewportHeight / 2) / metrics.pillStride)
+        let middleOK = shows(middle) && surface.edgeFade.active
+        await scrollTo(maxOffset)
+        let bottomOK = shows(state.rootItems.count - 1) && !surface.edgeFade.active
+        await scrollTo(0)
+        return middleOK && bottomOK && shows(0) && state.selectedIndex == selection
     }
 
     /// `Jump --qa-memory [--qa-memory-settings] [--qa-memory-hold]`:
