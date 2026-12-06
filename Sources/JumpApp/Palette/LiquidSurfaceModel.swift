@@ -160,7 +160,8 @@ final class LiquidSurfaceModel {
             confirming: cachedConfirming,
             actionsOpen: cachedActionsOpen,
             revealing: false,
-            justRevealed: false
+            justRevealed: false,
+            scrolling: true
         )
     }
 
@@ -326,7 +327,8 @@ final class LiquidSurfaceModel {
         confirming: Bool,
         actionsOpen: Bool,
         revealing: Bool,
-        justRevealed: Bool
+        justRevealed: Bool,
+        scrolling: Bool = false
     ) {
         let m = LiquidMetrics.self
         let snapshots = PaletteTheme.approximatesGlassForSnapshots
@@ -341,6 +343,10 @@ final class LiquidSurfaceModel {
         for slotID in 0..<Self.slotCount {
             let slot = slots[slotID]
             let index = assignedIndex[slotID]
+            let isAssigned = index >= 0
+            if scrolling && (isAssigned != slot.placement.isActive || (isAssigned && slot.itemIndex != index)) {
+                slot.placement.scrollReuseEpoch &+= 1
+            }
             if index >= 0 {
                 let item = items[index]
                 let tabHint = item.tabAction.map { PaletteRootContainerView.tabHintLabel(for: $0) }
@@ -668,6 +674,7 @@ final class LiquidPillPlacementModel {
     @ObservationIgnored var useDripAnimation = false
     @ObservationIgnored var disableVisibilityAnimation = true
     var visibilityEpoch: UInt64 = 0
+    var scrollReuseEpoch: UInt64 = 0
     @ObservationIgnored var dripEpoch: UInt64 = 0
 
     init(id: Int) {

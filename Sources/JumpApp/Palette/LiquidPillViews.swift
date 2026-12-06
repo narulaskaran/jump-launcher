@@ -208,6 +208,12 @@ private struct LiquidPillSlotView: View {
         .animation(opacityAnimation, value: placement.visibilityEpoch)
         .offset(y: placement.yOffset)
         .animation(nil, value: placement.yOffset)
+        .transaction(value: placement.scrollReuseEpoch) { transaction in
+            // A recycled slot changes rows in one frame. Its old row's opacity
+            // and selection styling must never animate on the incoming row.
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .allowsHitTesting(active)
         .accessibilityHidden(!active)
     }

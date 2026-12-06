@@ -1553,12 +1553,16 @@ extension PaletteWindowController {
         guard maxOffset >= metrics.listViewportHeight else { return false }
         let selection = state.selectedIndex
         let surface = state.liquidSurface
+        guard let selectedSlot = surface.slots.first(where: {
+            $0.placement.isActive && $0.itemIndex == selection && $0.glass.isLifted
+        }) else { return false }
+        let initialReuse = selectedSlot.placement.scrollReuseEpoch
 
         func scrollTo(_ y: CGFloat) async {
             let clip = scroll.contentView
             clip.scroll(to: CGPoint(x: clip.bounds.minX, y: y))
             scroll.reflectScrolledClipView(clip)
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(32))
         }
 
         func shows(_ index: Int) -> Bool {
@@ -1568,10 +1572,13 @@ extension PaletteWindowController {
         await scrollTo(maxOffset / 2)
         let middle = Int((maxOffset / 2 + metrics.listViewportHeight / 2) / metrics.pillStride)
         let middleOK = shows(middle) && surface.edgeFade.active
+            && selectedSlot.placement.scrollReuseEpoch != initialReuse
+            && !selectedSlot.glass.isLifted
         await scrollTo(maxOffset)
         let bottomOK = shows(state.rootItems.count - 1) && !surface.edgeFade.active
         await scrollTo(0)
-        return middleOK && bottomOK && shows(0) && state.selectedIndex == selection
+        return middleOK && bottomOK && shows(selection) && selectedSlot.glass.isLifted
+            && state.selectedIndex == selection
     }
 
     /// `Jump --qa-memory [--qa-memory-settings] [--qa-memory-hold]`:
