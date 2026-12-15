@@ -8,14 +8,15 @@ See [SPEC.md](SPEC.md) for the v1 technical specification.
 
 ## Project Structure
 
-- `Package.swift` — SwiftPM manifest (`JumpCore` pure library, `JumpApp` executable, `JumpCoreTests`).
-- `Sources/JumpCore/` — Foundation + CryptoKit only (no AppKit/SwiftUI/SwiftData): `Matching/` (`FuzzyMatcher`, `FrecencyScorer`, `PaletteAggregator`, `AppCanonicalizer`), `Math/` (`MathEngine`), `Scripts/` (`ScriptHeaderParser`), `Security/` (`ClipboardCrypto`), `Models/` (`CoreModels`, `RetentionPolicy`, `CaffeineDurationParser`).
+- `Package.swift` — SwiftPM manifest (`JumpCore` pure library, `JumpApp` executable, `JumpCoreTests`, `JumpAppTests`).
+- `Sources/JumpCore/` — Foundation + CryptoKit only (no AppKit/SwiftUI/SwiftData): `Matching/` (`FuzzyMatcher`, `FrecencyScorer`, `PaletteAggregator`, `AppCanonicalizer`), `Math/` (`MathEngine`), `Scripts/` (`ScriptHeaderParser`), `Security/` (`ClipboardCrypto`), `Models/` (`CoreModels`, `RetentionPolicy`, `CaffeineDurationParser`, `MessageText`).
 - `Sources/JumpApp/` — Native macOS app:
   - `App/` — `JumpMain`, `AppDelegate`, `AppCore`, `AppPaths`, `PreferencesStore`, `HotKeyCenter`, `HiddenMainMenu`, `LaunchAtLoginManager`, `FSEventDirectoryWatcher`, `JSONLineProcessSupervisor`, `ProcessDiagnostics`, `SharedUtilities`, `UXSnapshotRenderer` (DEBUG-only offscreen visual QA: `.build/debug/Jump --render-ux-qa <dir>`).
   - `Palette/` — `PalettePanel` (stationary transparent canvas: never resized while visible; SwiftUI draws Liquid Glass bubbles in a `GlassEffectContainer` or the Minimal frosted card and animates all sizing), `PaletteTheme` (incl. `LiquidMetrics`, `LiquidGlassTokens`), `LiquidLayout` (Mix geometry + hit-test), `LiquidSurfaceModel` (observable sub-models + nine-slot pill pool sync), `LiquidPalette` (root glass stack, capsule, `⌘K` chips), `LiquidPillViews` (result pills, lens/highlight, `NeutralGlyphTile`), `SearchField`, `HUDWindowController`, `PaletteState`, `PaletteViews`, `PaletteWindowController`.
   - `Storage/` — `JumpDatabase` (`@ModelActor` SwiftData), `KeychainKeyStore`, `BlobStore`.
-  - `Modules/` — `Protocol/` (`JumpModule`, `PaletteScreenController`, `ModuleRegistry`), `Applications/`, `Clipboard/`, `Caffeine/` (single root row + `CaffeineDurationScreenController`), `Scripts/`, `Calculator/`, `CoreCommands/`.
+  - `Modules/` — `Protocol/` (`JumpModule`, `PaletteScreenController`, `ModuleRegistry`), `Applications/`, `Messages/` (opt-in picker, quick reply, read-only MessageStore and native Apple events), `Clipboard/`, `Caffeine/` (single root row + `CaffeineDurationScreenController`), `Scripts/`, `Calculator/`, `CoreCommands/`.
   - `Settings/` — Out-of-process `--role=settings` (`SettingsIPC`, `SettingsProcessController`, `SettingsRoleRunner`, `SettingsWindowController`, `SettingsView`, `SettingsComponents`) so closing Settings exits the helper and returns its memory to macOS.
+- `Tests/JumpAppTests/` — synthetic SQLite, Apple event construction, and reply lifecycle tests. Never send real messages in QA.
 - `Tests/JumpCoreTests/` — Swift Testing suite (`swift test`).
 - `Resources/` — `Info.plist.release` (`com.ksn.jump`) and `Info.plist.dev` (`com.ksn.jump.dev`).
 - `Scripts/gen-icon.swift` — Generates the app icon (`.iconset` + Icon Composer `.icon` bundle) into `build/` during app packaging.

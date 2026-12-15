@@ -20,7 +20,7 @@
 - No network requests in v1.
 - No always-on launcher menu bar icon (only Caffeine shows a status item, and only while active).
 - No CJK IME special-casing beyond standard AppKit `NSTextField` behavior.
-- Deferred to post-v1 modules: File Search (`NSMetadataQuery`), System Commands, One iMessage Thread, Camera Mirror, Dictation, LLM/AI (OpenRouter first, OpenAI OAuth later, optional local ANE).
+- Deferred to post-v1 modules: File Search (`NSMetadataQuery`), System Commands, Camera Mirror, Dictation, LLM/AI (OpenRouter first, OpenAI OAuth later, optional local ANE).
 
 ### Hard Budgets & Memory Ledger
 | Metric | Target | Measurement Condition |
@@ -59,6 +59,7 @@ macos-app-launcher/
 │       ├── Modules/
 │       │   ├── Protocol/       # JumpModule, PaletteItem, PaletteAction, PaletteScreen, ModuleRegistry
 │       │   ├── Applications/   # AppScanner (FSEvents), IconCache, ApplicationsModule
+│       │   ├── Messages/       # Conversation picker, reply screen, read-only history and Apple events
 │       │   ├── Clipboard/      # PasteboardMonitor, ClipboardModule, ClipboardScreen
 │       │   ├── Caffeine/       # PowerAssertionManager, CaffeineModule, StatusItem
 │       │   ├── Scripts/        # ScriptFolderWatcher, ScriptRunner, ScriptsModule, ArgsView, OutputView
@@ -167,7 +168,7 @@ All features—including Applications—conform to `JumpModule`:
 
 ```swift
 enum PermissionKind: String, Sendable {
-    case pasteboard, fullDiskAccess, automation, camera, microphone, accessibility
+    case pasteboard, fullDiskAccess, automation, contacts, camera, microphone, accessibility
 }
 
 struct SearchToken: Hashable, Sendable {
@@ -205,6 +206,8 @@ enum ActionOutcome: Sendable {
 
 @MainActor
 protocol PaletteContext: AnyObject {
+    var isPresentingModal: Bool { get set }
+    func screenHeightChanged()
     func dismiss()
     func push(_ route: ModuleRoute)
     func pop()
@@ -474,3 +477,37 @@ Lazy standard macOS titled `NSWindow` hosting SwiftUI `Form` (torn down on close
 5. **Finder file copies in Clipboard:** Skip non-image file/folder copies; if a single image file is copied in Finder, ingest the actual image file bytes (never the Finder icon).
 6. **App `⌘K` actions:** Confirm before `Force Quit`; `Copy Path` skips clipboard history.
 7. **Scripts default CWD:** Home directory (`~`).
+
+## Messages quick reply (post-v1, 2026-12-14)
+
+Opt-in module, disabled by default. AppCore adds a Tab action to the existing
+Messages application result. Return continues to launch the app. Tab shows
+recent existing iMessage chats with searchable handles, optional Contacts
+names, and group names. Return explicitly selects a chat by GUID. Never
+auto-open a recipient. Escape returns to the picker, then root.
+
+Show two recent messages with an inline composer. Expand on manual request
+or second line, respect Reduce Motion, and keep the window stationary.
+Shift-Return inserts a newline. Return sends plain text, keeps Jump open,
+and refocuses the composer. Preserve drafts per GUID until the palette hides.
+No new chats, SMS, media sending, reactions, edit, or delete.
+
+Read the local Messages SQLite database read-only off the main actor with
+Full Disk Access. Bound transcript reads and refresh only while visible.
+Never persist or log chat content or include it in root search or frecency.
+Request optional Contacts and Automation explicitly during setup. Start
+Messages hidden without activation only if stopped. Address an existing
+scriptable chat by exact GUID with data arguments, never interpolated source.
+Preserve drafts on errors and never automatically retry uncertain sends.
+Verify with synthetic data and a simulated sender. Live QA delivery needs
+separate explicit authorization. Verify focus, permissions, and idle memory.
+
+AppCore injects a bundle-specific action and route into ApplicationsModule.
+The messages module does no I/O on start. Tab pushes picker, which pushes
+thread (no search field). Full Disk Access gates reads, Automation gates
+sends, Contacts is optional. Guard system prompts against focus loss.
+Hide cancels reads and clears all session data including identifiers and
+drafts. No conversation metadata in logs, preferences, or usage records.
+Use WAL-aware read-only connections with bounded busy timeout. Reject
+unknown schemas, non-iMessage services and mismatched GUIDs. Both body
+and GUID are Apple event data. Clear a draft only after observing a matching new outgoing row in the selected chat. This does not confirm delivery. On timeout advise checking Messages.

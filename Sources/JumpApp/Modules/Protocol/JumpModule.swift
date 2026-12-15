@@ -5,6 +5,8 @@ import SwiftUI
 
 @MainActor
 public protocol PaletteContext: AnyObject {
+    var isPresentingModal: Bool { get set }
+    func screenHeightChanged()
     func dismiss()
     func push(_ route: ModuleRoute)
     func pop()

@@ -31,7 +31,13 @@ final class PaletteWindowController: NSObject, NSWindowDelegate, PaletteContext 
 
     private(set) var isTransitioningToSettings = false
     /// Set while an AppKit modal or save panel is up so resign-key does not dismiss.
-    var isPresentingModal = false
+    var isPresentingModal = false {
+        didSet {
+            guard oldValue, !isPresentingModal, panel.isVisible else { return }
+            panel.makeKey()
+            refocusSearchField()
+        }
+    }
     private(set) var isInShowTransition = false
 
     /// The warm-up pass orders the panel in at alpha 0; that is not "visible".
@@ -76,9 +82,13 @@ final class PaletteWindowController: NSObject, NSWindowDelegate, PaletteContext 
             self?.state.liquidSurface.notifyAppIconLoaded(path: path)
         }
         searchFields.onActiveFieldAvailable = { [weak self] in
-            guard let self, self.isVisible, !self.pendingPreFocusKeyEvents.isEmpty else { return }
+            // A push can still have the outgoing root field mounted. Wait for
+            // the replacement field to join the panel before focusing it.
+            guard let self, self.isVisible,
+                  self.state.activeScreen?.searchPlaceholder != nil || !self.pendingPreFocusKeyEvents.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.isVisible, !self.pendingPreFocusKeyEvents.isEmpty else { return }
+                guard let self, self.isVisible, self.panel.isKeyWindow,
+                      self.state.activeScreen?.searchPlaceholder != nil || !self.pendingPreFocusKeyEvents.isEmpty else { return }
                 if !self.searchFieldIsFirstResponder {
                     self.searchFields.focusActiveField(in: self.panel)
                 }
@@ -358,6 +368,12 @@ final class PaletteWindowController: NSObject, NSWindowDelegate, PaletteContext 
     }
 
     // MARK: - PaletteContext
+
+    func screenHeightChanged() {
+        state.syncLiquidModelsNow()
+        refreshPointerHitCache()
+        updatePointerRouting()
+    }
 
     func dismiss() {
         hide()
@@ -816,6 +832,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate, PaletteContext 
 
     private func handleScreenKey(_ event: NSEvent) -> NSEvent? {
         guard let screen = state.activeScreen else { return event }
+        if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
         if screen.handleKeyEquivalent(event, context: self) {
             return nil
         }
@@ -1471,6 +1488,47 @@ extension PaletteWindowController {
         await step("type 's' again (warm)") { type("s") }
         await step("esc (clear)") { key(53, "\u{1b}") }
 
+        #if DEBUG
+        var messagesOK = true
+        await step("messages", settleMs: 650) { type("messages") }
+        await step("tab to picker") { key(48, "\t") }
+        if let picker = state.activeScreen as? ChatPicker, picker.session.store is MessageFixtures {
+            lines.append("picker focused=\(searchFieldIsFirstResponder) responder=\(String(describing: Swift.type(of: panel.firstResponder as AnyObject)))")
+            await step("filter group") {
+                for (code, letter) in zip([UInt16(2), 34, 45, 45, 14, 15], "dinner") {
+                    if let event = makeKeyDown(code, String(letter)) { NSApp.sendEvent(event) }
+                }
+            }
+            lines.append("results=\(picker.results.count) query=\(picker.searchQuery == "dinner")")
+            messagesOK = picker.results.map(\.id) == [MessageFixtures.group.id]
+            await step("open quick reply") { key(36, "\r") }
+            if let reply = state.activeScreen as? ReplyScreen, reply.session.store is MessageFixtures {
+                let sample = String(repeating: "Dinner on Friday! ", count: 7)
+                lines.append("initial expanded=\(reply.expanded) focused=\(panel.firstResponder is NSTextView)")
+                messagesOK = messagesOK && !reply.expanded
+                await step("wrap reply") {
+                    (panel.firstResponder as? NSTextView)?.insertText(sample, replacementRange: NSRange(location: NSNotFound, length: 0))
+                }
+                lines.append("expanded=\(reply.expanded) draft=\(reply.draft == sample) canSend=\(reply.canSend)")
+                messagesOK = messagesOK && reply.expanded && reply.draft == sample && reply.canSend
+                await step("shift return") {
+                    if let event = makeKeyDown(36, "\r", flags: .shift) { NSApp.sendEvent(event) }
+                }
+                lines.append("newline=\(reply.draft.hasSuffix("\n"))")
+                messagesOK = messagesOK && reply.draft.hasSuffix("\n")
+                await step("simulate send") { key(36, "\r") }
+                lines.append("cleared=\(reply.draft.isEmpty) focused=\(panel.firstResponder is NSTextView)")
+                messagesOK = messagesOK && reply.draft.isEmpty && state.activeScreen === reply && panel.firstResponder is NSTextView
+                await step("back to chats") { key(53, "\u{1b}") }
+                lines.append("returned=\(state.activeScreen === picker) preserved=\(picker.searchQuery == "dinner")")
+                messagesOK = messagesOK && state.activeScreen === picker && picker.searchQuery == "dinner"
+            } else { messagesOK = false }
+        } else { messagesOK = false }
+        lines.append("messages quick reply ok=\(messagesOK)")
+        #else
+        let messagesOK = true
+        #endif
+
         // Cold post-teardown fast-type check #1:
         // Force idle teardown, call show(), and post synthetic keyDowns for `saf`
         // via NSApp.postEvent in the SAME runloop turn (before show()'s async
@@ -1538,7 +1596,7 @@ extension PaletteWindowController {
 
         lines.append("window resizes=\(resizes) moves=\(moves) after show()")
         hide()
-        let passed = resizes == 0 && moves == 0 && browseScrollOK && coldPostOK && coldBufferOK
+        let passed = resizes == 0 && moves == 0 && browseScrollOK && coldPostOK && coldBufferOK && messagesOK
         return (lines.joined(separator: "\n"), passed)
     }
 

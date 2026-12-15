@@ -107,10 +107,15 @@ final class PreferencesStore {
     }
 
     func isModuleEnabled(_ id: String) -> Bool {
-        !disabledModuleIDs.contains(id)
+        if id == "messages" { return UserDefaults.standard.bool(forKey: "messagesEnabled") }
+        return !disabledModuleIDs.contains(id)
     }
 
     func setModuleEnabled(_ enabled: Bool, id: String) {
+        if id == "messages" {
+            UserDefaults.standard.set(enabled, forKey: "messagesEnabled")
+            return
+        }
         if enabled {
             disabledModuleIDs.remove(id)
         } else {

@@ -32,6 +32,9 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "JumpAppTests", dependencies: ["JumpApp"], swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
             name: "JumpCoreTests",
             dependencies: ["JumpCore"],
             swiftSettings: [

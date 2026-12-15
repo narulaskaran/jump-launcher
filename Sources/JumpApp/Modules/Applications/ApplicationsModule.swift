@@ -8,6 +8,13 @@ final class ApplicationsModule: JumpModule {
     let displayName = "Applications"
 
     var isEnabled: Bool = true
+    struct Shortcut {
+        let action: PaletteActionDescriptor
+        let route: ModuleRoute
+    }
+    var shortcuts: [String: Shortcut] = [:] {
+        didSet { rebuildEmptyQueryCache() }
+    }
     var onAppsUpdated: (() -> Void)?
 
     private let scanner = AppScanner()
@@ -130,6 +137,9 @@ final class ApplicationsModule: JumpModule {
 
     func perform(actionID: String, itemID: String, context: any PaletteContext) async -> ActionOutcome {
         guard let app = appsByID[itemID] else { return .none }
+        if let shortcut = shortcuts[app.bundleID], shortcut.action.id == actionID {
+            return .push(shortcut.route)
+        }
         switch actionID {
         case ActionID.open:
             return await open(app, context: context)
@@ -187,6 +197,8 @@ final class ApplicationsModule: JumpModule {
     private func makeItem(for app: DiscoveredAppBundle, score: Int) -> PaletteItem {
         let running = isRunning(app)
         let key = identity(for: app)
+        var actions = running ? Self.runningActions : Self.idleActions
+        if let shortcut = shortcuts[app.bundleID] { actions.insert(shortcut.action, at: 1) }
         return PaletteItem(
             id: key,
             moduleID: id,
@@ -197,7 +209,7 @@ final class ApplicationsModule: JumpModule {
             matchScore: score,
             frecencyKey: key,
             primaryActionID: ActionID.open,
-            actions: running ? Self.runningActions : Self.idleActions
+            actions: actions
         )
     }
 

@@ -804,6 +804,8 @@ private struct ModuleInfo {
             (symbol, tint, summary) = ("plus.forwardslash.minus", Color(nsColor: .systemTeal), "Type a sum and the answer appears inline.")
         case "clipboard":
             (symbol, tint, summary) = ("doc.on.clipboard.fill", Color(nsColor: .systemOrange), "Encrypted history of copied text and images.")
+        case "messages":
+            (symbol, tint, summary) = ("message.fill", .green, "Tab on Messages to set up replies. Requires Full Disk Access and Automation. Contacts optional.")
         case "caffeine":
             (symbol, tint, summary) = ("cup.and.saucer.fill", Color(red: 0.72, green: 0.45, blue: 0.24), "Keep your Mac awake for a set time.")
         case "scripts":

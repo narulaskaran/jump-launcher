@@ -197,6 +197,9 @@ struct PaletteRootContainerView: View {
                     }
                 )
                 .id(state.activeScreen?.route.screenID ?? "root-search")
+                .onAppear {
+                    if state.activeScreen?.searchPlaceholder != nil { callbacks.onRefocus() }
+                }
                 .frame(height: 30)
                 if state.activeScreen == nil && !state.prefersExpandedLayout {
                     // Accessory app with no Dock or menu bar icon: surface

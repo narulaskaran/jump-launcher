@@ -73,6 +73,22 @@ final class AppCore {
         self.applicationsModule = apps
         registry.register(apps)
 
+        let messages = MessagesModule()
+        messages.isEnabled = preferences.isModuleEnabled(messages.id)
+        #if DEBUG
+        if CommandLine.arguments.contains("--qa-live-palette") {
+            messages.isEnabled = true
+            messages.makeSession = MessageFixtures.session
+        }
+        #endif
+        messages.onAvailability = { [weak apps] enabled in
+            apps?.shortcuts[MessagesModule.bundleID] = enabled ? .init(
+                action: .init(id: "findChat", title: "Find Chat…", icon: "message", shortcutHint: "Tab"),
+                route: ModuleRoute(moduleID: "messages", screenID: "picker")
+            ) : nil
+        }
+        registry.register(messages)
+
         let caffeine = CaffeineModule()
         caffeine.isEnabled = preferences.isModuleEnabled(caffeine.id)
         self.caffeineModule = caffeine

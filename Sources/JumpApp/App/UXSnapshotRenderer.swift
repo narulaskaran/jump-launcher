@@ -64,6 +64,9 @@ enum UXSnapshotRenderer {
             ("31-typing-ghost-glass-dark", .liquidGlass, "coral", .darkAqua, results),
             ("32-typing-ghost-glass-light", .liquidGlass, "coral", .aqua, results),
             ("33-typing-math-glass-dark", .liquidGlass, "coral", .darkAqua, math),
+            ("35-messages-picker", .liquidGlass, "system", .darkAqua, MessageFixtures.scene("picker")),
+            ("36-messages-reply", .liquidGlass, "system", .darkAqua, MessageFixtures.scene("reply")),
+            ("37-messages-expanded", .minimal, "system", .aqua, MessageFixtures.scene("expanded")),
             ("34-typing-no-match-glass-dark", .liquidGlass, "coral", .darkAqua, noResults)
         ]
         defer { qaCaffeine.powerManager.deactivate() }
@@ -298,6 +301,7 @@ enum UXSnapshotRenderer {
                 [
                     SettingsModuleRow(id: "apps", displayName: "Applications", isEnabled: true),
                     SettingsModuleRow(id: "calculator", displayName: "Inline Math", isEnabled: true),
+                    SettingsModuleRow(id: "messages", displayName: "Messages Quick Reply", isEnabled: false),
                     SettingsModuleRow(id: "caffeine", displayName: "Caffeine", isEnabled: true),
                     SettingsModuleRow(id: "scripts", displayName: "Scripts", isEnabled: false)
                 ]
