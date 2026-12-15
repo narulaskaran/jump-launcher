@@ -1,0 +1,108 @@
+import AppKit
+import SQLite3
+import Testing
+@testable import JumpApp
+import JumpCore
+
+@Test func messageDatabase() async throws {
+    let path = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: path) }
+    var db: OpaquePointer?
+    guard sqlite3_open(path.path, &db) == SQLITE_OK else { throw MessageError.database }
+    defer { sqlite3_close(db) }
+    let sql = """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE chat(guid, display_name, chat_identifier, service_name);
+        CREATE TABLE chat_message_join(chat_id, message_id, message_date);
+        CREATE TABLE chat_handle_join(chat_id, handle_id);
+        CREATE TABLE handle(id);
+        CREATE TABLE message(text, attributedBody, handle_id, is_from_me, error, cache_has_attachments, item_type, associated_message_type);
+        INSERT INTO chat VALUES ('iMessage;-;a',NULL,'a','iMessage'),('any;+;b','Dinner Club','b','iMessage'),('SMS;-;c',NULL,'c','SMS');
+        INSERT INTO handle VALUES ('nina@example.com');
+        INSERT INTO chat_handle_join VALUES (2,1);
+        INSERT INTO message VALUES ('private',NULL,1,0,0,0,0,0),('hello',NULL,1,0,0,0,0,0),('reaction',NULL,1,0,0,0,0,2000);
+        INSERT INTO chat_message_join VALUES (1,1,1),(2,2,2),(2,3,3);
+        """
+    guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw MessageError.database }
+    let store = MessageStore(path: path.path)
+    let chats = try await store.conversations(contacts: false)
+    #expect(chats.map(\.title) == ["Dinner Club","a"])
+    let group = try #require(chats.first)
+    #expect(group.matches("nina DIN"))
+    #expect(!group.matches("missing"))
+    #expect(try await store.lines(group.id).map(\.text) == ["hello"])
+    sqlite3_exec(db, "INSERT INTO message VALUES ('reply',NULL,0,1,0,0,0,0); INSERT INTO chat_message_join VALUES (2,4,4)", nil, nil, nil)
+    #expect(try await store.lines(group.id).map(\.text) == ["hello","reply"])
+    #expect(try await store.outgoingBaseline(group.id) == 4)
+    sqlite3_exec(db, "UPDATE chat SET service_name='SMS'", nil, nil, nil)
+    await #expect(throws: MessageError.unavailable) { _ = try await store.outgoingBaseline(group.id) }
+}
+
+@Test func eventUsesExactChatAndLiteralText() throws {
+    let guid = "iMessage;+;chat123"
+    let text = "Hi \"there\"\n🌎"
+    let event = try MessageSender.event(pid: getpid(), guid: guid, text: text)
+    #expect(event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue == text)
+    let chat = try #require(event.paramDescriptor(forKeyword: MessageSender.recipient))
+    #expect(chat.descriptorType == typeObjectSpecifier)
+    #expect(chat.forKeyword(AEKeyword(keyAEKeyData))?.stringValue == guid)
+    #expect(chat.forKeyword(AEKeyword(keyAEKeyForm))?.enumCodeValue == OSType(formUniqueID))
+    #expect(throws: MessageError.unavailable) {
+        try MessageSender.event(pid: getpid(), guid: "SMS;-;a", text: text)
+    }
+}
+
+@MainActor @Test func draftsAndFailure() async {
+    let session = MessageSession(store: MessageStore(path: ":memory:"), automationReady: true)
+    let chat = Conversation(id: "iMessage;-;a", title: "A", detail: "a", members: [])
+    let route = ModuleRoute(moduleID: "messages", screenID: "thread")
+    let reply = ReplyScreen(route: route, session: session, chat: chat, context: nil) { _, _, _ in
+        throw MessageError.uncertain
+    }
+    reply.lines = [.init(id: 1, text: "Hi", sender: "a", mine: false, failed: false)]
+    reply.draft = " "
+    #expect(!reply.canSend)
+    reply.draft = "test"
+    await reply.send()
+    #expect(reply.draft == "test" && !reply.sending && reply.needsRetry && !reply.canSend)
+    reply.onDismiss()
+    let reopen = ReplyScreen(route: route, session: session, chat: chat, context: nil) { _, guid, text in
+        #expect(guid == "iMessage;-;a" && text == "test")
+    }
+    reopen.lines = reply.lines
+    #expect(reopen.draft == "test")
+    #expect(reopen.needsRetry && !reopen.canSend)
+    session.uncertain[chat.id] = nil
+    await reopen.send()
+    #expect(reopen.draft.isEmpty)
+    reopen.draft = "another"
+    session.invalidate()
+    #expect(session.drafts.isEmpty && !reopen.canSend)
+}
+
+@Test func outgoingConfirmationRejectsStaleIncomingAndFailedRows() {
+    let rows = [
+        ChatLine(id: 10, text: "OK", sender: "", mine: true, failed: false),
+        ChatLine(id: 11, text: "OK", sender: "A", mine: false, failed: false),
+        ChatLine(id: 12, text: "OK", sender: "", mine: true, failed: true),
+        ChatLine(id: 13, text: "Different", sender: "", mine: true, failed: false)
+    ]
+    #expect(!MessageSender.confirmed(rows, after: 10, text: "OK"))
+    #expect(MessageSender.confirmed(rows, after: 9, text: "OK"))
+}
+
+@MainActor @Test func hidingCancelsPendingWork() async {
+    let session = MessageSession(store: MessageStore(path: ":memory:"), automationReady: true)
+    let chat = Conversation(id: "iMessage;-;a", title: "A", detail: "a", members: [])
+    let reply = ReplyScreen(route: .init(moduleID: "messages", screenID: "thread"),
+                            session: session, chat: chat, context: nil) { _, _, _ in
+        try await Task.sleep(for: .seconds(5))
+        Issue.record("Pending operation was not cancelled")
+    }
+    reply.draft = "A"
+    let task = Task { await reply.send() }
+    await Task.yield()
+    session.invalidate()
+    await task.value
+    #expect(session.pending.isEmpty && session.uncertain.isEmpty && session.drafts.isEmpty)
+}

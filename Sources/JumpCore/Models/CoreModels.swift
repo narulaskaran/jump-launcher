@@ -4,6 +4,7 @@ public enum PermissionKind: String, Hashable, Sendable, CaseIterable {
     case pasteboard
     case fullDiskAccess
     case automation
+    case contacts
     case camera
     case microphone
     case accessibility
