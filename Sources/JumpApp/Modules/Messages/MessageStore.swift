@@ -10,6 +10,34 @@ struct Conversation: Identifiable, Sendable {
     let members: [String]
     var group: Bool { id.contains(";+;") }
 
+    static func resolved(guid: String, label: String, handle: String, members: [String],
+                         contacts: MessageContacts) -> Conversation {
+        let group = guid.contains(";+;")
+        let people = members.map { contacts[$0]?.name ?? $0 }.joined(separator: ", ")
+        let direct = contacts[handle]?.name ?? (members.count == 1 ? contacts[members[0]]?.name : nil)
+        let fallback = group && !people.isEmpty ? people : handle
+        let title = group ? (label.isEmpty ? fallback : label) : direct ?? (label.isEmpty ? handle : label)
+        let aliases = (members + [handle]).compactMap { contacts[$0] }.flatMap { [$0.name, $0.nickname] }
+        return Conversation(id: guid, title: title, detail: group ? people : handle,
+                            members: members + aliases + [label])
+    }
+
+    static func search(_ chats: [Conversation], for query: String) -> [Conversation] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return Array(chats.prefix(100)) }
+        var direct: [Conversation] = []
+        var groups: [Conversation] = []
+        for chat in chats where chat.matches(trimmed) {
+            if chat.group {
+                if groups.count < 100 { groups.append(chat) }
+            } else {
+                direct.append(chat)
+                if direct.count == 100 { break }
+            }
+        }
+        return Array((direct + groups).prefix(100))
+    }
+
     func matches(_ query: String) -> Bool {
         query.split(whereSeparator: \.isWhitespace).allSatisfy { word in
             ([title, detail] + members).contains { $0.localizedStandardContains(String(word)) }
@@ -28,6 +56,7 @@ struct ChatLine: Identifiable, Sendable, Equatable {
 enum MessageError: Error { case access, database, automation, uncertain, unavailable }
 
 protocol MessageReading: Sendable {
+    var contactsFailed: Bool { get async }
     func conversations(contacts: Bool) async throws -> [Conversation]
     func lines(_ guid: String) async throws -> [ChatLine]
     func outgoingBaseline(_ guid: String) async throws -> Int64
@@ -36,7 +65,8 @@ protocol MessageReading: Sendable {
 /// Session-scoped. No connection or read transaction survives a refresh.
 actor MessageStore: MessageReading {
     private let path: String
-    private var names: [String: String] = [:]
+    private var names = MessageContacts()
+    private(set) var contactsFailed = false
 
     init(path: String = URL.homeDirectory.appending(path: "Library/Messages/chat.db").path) {
         self.path = path
@@ -83,13 +113,14 @@ actor MessageStore: MessageReading {
                 guard MessageText.isChat(guid) else { return nil }
                 return (guid, string(row, 1), string(row, 2), string(row, 3).components(separatedBy: "\u{1f}").filter { !$0.isEmpty })
             }
-        if contacts { names = contactNames() }
+        contactsFailed = false
+        names = MessageContacts()
+        if contacts {
+            do { names = try contactNames() }
+            catch { contactsFailed = true }
+        }
         return chats.map { guid, label, handle, members in
-            let group = guid.contains(";+;")
-            let people = members.map { names[MessageText.key($0)] ?? $0 }.joined(separator: ", ")
-            let fallback = group && !people.isEmpty ? people : names[MessageText.key(handle)] ?? handle
-            return Conversation(id: guid, title: label.isEmpty ? fallback : label,
-                                detail: group ? people : handle, members: members)
+            Conversation.resolved(guid: guid, label: label, handle: handle, members: members, contacts: names)
         }
     }
 
@@ -111,7 +142,7 @@ actor MessageStore: MessageReading {
                 if text.isEmpty { text = sqlite3_column_int(row, 6) != 0 ? "Attachment" : "View in Messages" }
                 let handle = string(row, 3)
                 return ChatLine(id: sqlite3_column_int64(row, 0), text: text,
-                                sender: names[MessageText.key(handle)] ?? handle,
+                                sender: names[handle]?.name ?? handle,
                                 mine: sqlite3_column_int(row, 4) != 0, failed: sqlite3_column_int(row, 5) != 0)
             }
         return result.reversed()
@@ -125,18 +156,18 @@ actor MessageStore: MessageReading {
         return rows[0]
     }
 
-    private func contactNames() -> [String: String] {
+    private func contactNames() throws -> MessageContacts {
         let status = CNContactStore.authorizationStatus(for: .contacts)
-        guard status == .authorized else { return [:] }
+        guard status == .authorized else { return MessageContacts() }
         let request = CNContactFetchRequest(keysToFetch: [
             CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-            CNContactPhoneNumbersKey as CNKeyDescriptor, CNContactEmailAddressesKey as CNKeyDescriptor
+            CNContactNicknameKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor, CNContactEmailAddressesKey as CNKeyDescriptor
         ])
-        var result: [String: String] = [:]
-        try? CNContactStore().enumerateContacts(with: request) { person, _ in
-            guard let name = CNContactFormatter.string(from: person, style: .fullName) else { return }
-            for phone in person.phoneNumbers { result[MessageText.key(phone.value.stringValue)] = name }
-            for email in person.emailAddresses { result[MessageText.key(email.value as String)] = name }
+        var result = MessageContacts()
+        try CNContactStore().enumerateContacts(with: request) { person, _ in
+            let name = CNContactFormatter.string(from: person, style: .fullName) ?? person.nickname
+            for phone in person.phoneNumbers { result.add(phone.value.stringValue, name: name, nickname: person.nickname) }
+            for email in person.emailAddresses { result.add(email.value as String, name: name, nickname: person.nickname) }
         }
         return result
     }

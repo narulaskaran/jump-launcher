@@ -93,6 +93,7 @@ final class ChatPicker: PaletteScreenController {
     var loading = true
     var problem: MessageError?
     var requesting = false
+    var contactsFailed = false
     var contactsStatus = CNContactStore.authorizationStatus(for: .contacts)
     let session: MessageSession
     weak var context: (any PaletteContext)?
@@ -115,6 +116,8 @@ final class ChatPicker: PaletteScreenController {
         do {
             let chats = try await session.store.conversations(contacts: true)
             guard !Task.isCancelled, !dismissed, session.active else { return }
+            contactsFailed = await session.store.contactsFailed
+            contactsStatus = CNContactStore.authorizationStatus(for: .contacts)
             session.chats = chats
             filter()
         } catch {
@@ -127,7 +130,7 @@ final class ChatPicker: PaletteScreenController {
     func filter() {
         let previousHeight = preferredPanelHeight
         selectedIndex = 0
-        results = Array(session.chats.lazy.filter { [searchQuery] in $0.matches(searchQuery) }.prefix(100))
+        results = Conversation.search(session.chats, for: searchQuery)
         rows = results.enumerated().map { index, chat in
             PaletteItem(id: String(index), moduleID: route.moduleID, title: chat.title,
                         icon: .sfSymbol(chat.group ? "person.2.fill" : "person.fill"),
@@ -195,11 +198,18 @@ private struct PickerBody: View {
             } else {
                 HStack {
                     Text(model.problem == .automation ? "Check Automation in Privacy & Security." :
+                            model.contactsFailed ? "Couldn’t load contact names" :
+                            model.contactsStatus != .authorized ? "Contact name search is off" :
                             model.searchQuery.isEmpty ? "Recent conversations" : "Conversations")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    if model.contactsStatus == .notDetermined {
+                    if model.contactsFailed {
+                        Button("Retry Contact Names") { Task { await model.load() } }
+                    } else if model.contactsStatus == .notDetermined {
                         Button("Use Contact Names") { Task { await model.request(contacts: true) } }
+                    }
+                    if model.contactsStatus == .denied || model.contactsStatus == .restricted {
+                        Link("Enable Contacts", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")!)
                     }
                     if !model.session.automationReady {
                         Button("Allow Replies") { Task { await model.request(contacts: false) } }

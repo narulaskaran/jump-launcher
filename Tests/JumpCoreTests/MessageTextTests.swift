@@ -23,3 +23,16 @@ import JumpCore
     #expect(MessageText.key("+1 (555) 000-1234") == "15550001234")
     #expect(MessageText.key("Test@Example.com") == "test@example.com")
 }
+
+@Test func messageContactAddressMatching() {
+    var contacts = MessageContacts()
+    contacts.add("(415) 555-0123", name: "Maya Chen")
+    contacts.add("  Maya@Example.com ", name: "Maya Chen")
+    #expect(contacts["+14155550123"]?.name == "Maya Chen")
+    #expect(contacts["maya@example.com"]?.name == "Maya Chen")
+    #expect(contacts["+444155550123"] == nil)
+    contacts.add("maya@example.com", name: "Maya Chen", nickname: "May")
+    #expect(contacts["MAYA@example.com"]?.nickname == "May")
+    contacts.add("+1 415 555 0123", name: "Another Person")
+    #expect(contacts["4155550123"] == nil)
+}
