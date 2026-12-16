@@ -86,11 +86,12 @@ final class ChatPicker: PaletteScreenController {
         guard !loading, !results.isEmpty else { return 330 }
         return min(PaletteTheme.expandedHeight, CGFloat(151 + 52 * results.count))
     }
-    var searchQuery = "" { didSet { filter() } }
+    var searchQuery = "" { didSet { filter(preserveSelection: false) } }
     var selectedIndex = 0
     var rows: [PaletteItem] = []
     var results: [Conversation] = []
     var loading = true
+    var loadingContacts = false
     var problem: MessageError?
     var requesting = false
     var contactsFailed = false
@@ -98,6 +99,8 @@ final class ChatPicker: PaletteScreenController {
     let session: MessageSession
     weak var context: (any PaletteContext)?
     private var dismissed = false
+    private var loadTask: Task<Void, Never>?
+    private var loadGeneration = 0
 
     init(route: ModuleRoute, session: MessageSession, context: (any PaletteContext)?) {
         self.route = route
@@ -107,30 +110,60 @@ final class ChatPicker: PaletteScreenController {
 
     func load() async {
         guard !dismissed, session.active else { return }
+        loadTask?.cancel()
+        loadGeneration += 1
+        let generation = loadGeneration
         loading = true
+        loadingContacts = false
         problem = nil
-        defer {
-            loading = false
-            if !dismissed { context?.screenHeightChanged() }
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if !self.dismissed, self.loadGeneration == generation {
+                    self.loading = false
+                    self.loadingContacts = false
+                    self.context?.screenHeightChanged()
+                }
+            }
+            do {
+                try await self.session.store.loadConversationsProgressively(contacts: true) { [weak self] chats, stillLoadingContacts in
+                    await MainActor.run {
+                        guard let self, !Task.isCancelled, !self.dismissed, self.session.active,
+                              self.loadGeneration == generation else { return }
+                        self.loading = false
+                        self.loadingContacts = stillLoadingContacts
+                        self.contactsStatus = CNContactStore.authorizationStatus(for: .contacts)
+                        self.session.chats = chats
+                        self.filter(preserveSelection: true)
+                    }
+                }
+                guard !Task.isCancelled, !self.dismissed, self.session.active,
+                      self.loadGeneration == generation else { return }
+                self.contactsFailed = await self.session.store.contactsFailed
+                self.contactsStatus = CNContactStore.authorizationStatus(for: .contacts)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !self.dismissed, self.session.active, self.loadGeneration == generation else { return }
+                self.rows = []
+                self.results = []
+                self.problem = error as? MessageError ?? .database
+            }
         }
-        do {
-            let chats = try await session.store.conversations(contacts: true)
-            guard !Task.isCancelled, !dismissed, session.active else { return }
-            contactsFailed = await session.store.contactsFailed
-            contactsStatus = CNContactStore.authorizationStatus(for: .contacts)
-            session.chats = chats
-            filter()
-        } catch {
-            rows = []
-            results = []
-            problem = error as? MessageError ?? .database
-        }
+        loadTask = task
+        await task.value
     }
 
-    func filter() {
+    func filter(preserveSelection: Bool = false) {
         let previousHeight = preferredPanelHeight
-        selectedIndex = 0
+        let previousID = (preserveSelection && results.indices.contains(selectedIndex)) ? results[selectedIndex].id : nil
         results = Conversation.search(session.chats, for: searchQuery)
+        if let previousID, let preserved = results.firstIndex(where: { $0.id == previousID }) {
+            selectedIndex = preserved
+        } else {
+            selectedIndex = 0
+        }
         rows = results.enumerated().map { index, chat in
             PaletteItem(id: String(index), moduleID: route.moduleID, title: chat.title,
                         icon: .sfSymbol(chat.group ? "person.2.fill" : "person.fill"),
@@ -171,7 +204,11 @@ final class ChatPicker: PaletteScreenController {
         destination(selectedIndex).map(ActionOutcome.push) ?? .none
     }
     func performAction(_ actionID: String, context: any PaletteContext) async -> ActionOutcome { .none }
-    func onDismiss() { dismissed = true }
+    func onDismiss() {
+        dismissed = true
+        loadTask?.cancel()
+        loadTask = nil
+    }
     func makeBodyView() -> AnyView { AnyView(PickerBody(model: self)) }
 }
 
@@ -198,6 +235,7 @@ private struct PickerBody: View {
             } else {
                 HStack {
                     Text(model.problem == .automation ? "Check Automation in Privacy & Security." :
+                            model.loadingContacts ? "Loading contact names…" :
                             model.contactsFailed ? "Couldn’t load contact names" :
                             model.contactsStatus != .authorized ? "Contact name search is off" :
                             model.searchQuery.isEmpty ? "Recent conversations" : "Conversations")
@@ -218,7 +256,13 @@ private struct PickerBody: View {
                 .font(.callout).controlSize(.small).disabled(model.requesting)
                 .padding(.horizontal, 12)
                 if model.results.isEmpty {
-                    ContentUnavailableView("No matching iMessage conversations", systemImage: "bubble.left.and.text.bubble.right")
+                    if model.loadingContacts {
+                        ProgressView("Loading contact names…")
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ContentUnavailableView("No matching iMessage conversations", systemImage: "bubble.left.and.text.bubble.right")
+                    }
                 } else {
                     ScrollViewReader { reader in
                         ScrollView {
