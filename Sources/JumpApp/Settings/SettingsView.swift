@@ -810,6 +810,8 @@ private struct ModuleInfo {
             (symbol, tint, summary) = ("cup.and.saucer.fill", Color(red: 0.72, green: 0.45, blue: 0.24), "Keep your Mac awake for a set time.")
         case "scripts":
             (symbol, tint, summary) = ("terminal.fill", Color(red: 0.25, green: 0.29, blue: 0.36), "Run your own scripts from the palette.")
+        case "darkMode":
+            (symbol, tint, summary) = ("circle.lefthalf.filled", Color(nsColor: .systemPurple), "Switch macOS between Light and Dark. Asks for Automation access on first use.")
         case "core":
             (symbol, tint, summary) = ("command", Color(nsColor: .systemIndigo), "Settings, reload and quit commands.")
         default:

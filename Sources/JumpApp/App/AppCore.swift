@@ -121,6 +121,10 @@ final class AppCore {
         self.calculatorModule = calculator
         registry.register(calculator)
 
+        let darkMode = DarkModeModule()
+        darkMode.isEnabled = preferences.isModuleEnabled(darkMode.id)
+        registry.register(darkMode)
+
         let coreCommands = CoreCommandsModule()
         coreCommands.isEnabled = true
         self.coreCommandsModule = coreCommands
