@@ -36,3 +36,46 @@ public enum MessageText {
         return digits.isEmpty ? handle.lowercased() : digits
     }
 }
+
+/// Contact aliases are for lookup only. Sending always uses the original chat GUID.
+public struct MessageContacts: Sendable {
+    public struct Entry: Sendable, Equatable {
+        public let name: String
+        public let nickname: String
+    }
+
+    private var entries: [String: Entry] = [:]
+    private var ambiguous: Set<String> = []
+
+    public init() {}
+
+    private static func key(_ address: String) -> String {
+        let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = MessageText.key(value)
+        guard !key.contains("@") else { return key }
+        // North American numbers are often saved without the calling code.
+        // Never suffix-match arbitrary international numbers.
+        if key.count == 10, !value.hasPrefix("+"), key.first != "0", key.first != "1" {
+            return "1" + key
+        }
+        return key
+    }
+
+    public mutating func add(_ address: String, name: String, nickname: String = "") {
+        let key = Self.key(address)
+        guard !key.isEmpty, !name.isEmpty, !ambiguous.contains(key) else { return }
+        guard let existing = entries[key] else {
+            entries[key] = Entry(name: name, nickname: nickname)
+            return
+        }
+        // Duplicate cards for one person (e.g. iCloud + Google) share a name: merge them.
+        if existing.name == name {
+            if existing.nickname.isEmpty { entries[key] = Entry(name: name, nickname: nickname) }
+        } else {
+            entries[key] = nil
+            ambiguous.insert(key)
+        }
+    }
+
+    public subscript(_ address: String) -> Entry? { entries[Self.key(address)] }
+}

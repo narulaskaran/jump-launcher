@@ -4,6 +4,7 @@ import JumpCore
 
 /// Live QA and snapshots must never read the user's chats or dispatch Apple events.
 struct MessageFixtures: MessageReading {
+    let contactsFailed = false
     static let group = Conversation(id: "iMessage;+;demo", title: "Dinner Club",
                                     detail: "Nina, Leo, Maya", members: ["Nina", "Leo", "Maya"])
     static let people = [Conversation(id: "iMessage;-;demo", title: "Maya Chen",

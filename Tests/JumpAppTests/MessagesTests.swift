@@ -106,3 +106,22 @@ import JumpCore
     await task.value
     #expect(session.pending.isEmpty && session.uncertain.isEmpty && session.drafts.isEmpty)
 }
+
+@Test func searchByContactNameAndNickname() {
+    var names = MessageContacts()
+    names.add("415-555-0123", name: "Maya Chen", nickname: "May")
+    names.add("alex@example.com", name: "Alex García", nickname: "Lex")
+    let direct = Conversation.resolved(guid: "any;-;+14155550123", label: "Old Name",
+                                       handle: "+14155550123", members: [], contacts: names)
+    let email = Conversation.resolved(guid: "iMessage;-;other", label: "", handle: "other",
+                                     members: ["Alex@example.com"], contacts: names)
+    let group = Conversation.resolved(guid: "any;+;demo", label: "Dinner Club", handle: "demo",
+                                     members: ["+14155550123", "alex@example.com"], contacts: names)
+    let recent = [group, email, direct]
+    #expect(direct.title == "Maya Chen")
+    #expect(email.title == "Alex García")
+    #expect(Conversation.search(recent, for: "chen MAY").map(\.id) == [direct.id, group.id])
+    #expect(Conversation.search(recent, for: "lex garcia").map(\.id) == [email.id, group.id])
+    #expect(Conversation.search(recent, for: "dinner").map(\.id) == [group.id])
+    #expect(Conversation.search(recent, for: "").map(\.id) == recent.map(\.id))
+}
