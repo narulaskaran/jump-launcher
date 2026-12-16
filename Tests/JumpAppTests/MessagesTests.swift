@@ -119,6 +119,11 @@ import JumpCore
                                      members: ["+14155550123", "alex@example.com"], contacts: names)
     let recent = [group, email, direct]
     #expect(direct.title == "Maya Chen")
+    #expect(direct.contactName == "Maya Chen" && direct.detail == "+14155550123")
+    #expect(group.contactName == nil)
+    let unknown = Conversation.resolved(guid: "iMessage;-;+12025550199", label: "", handle: "+12025550199",
+                                        members: [], contacts: names)
+    #expect(unknown.contactName == nil && unknown.title == unknown.detail)
     #expect(email.title == "Alex García")
     #expect(Conversation.search(recent, for: "chen MAY").map(\.id) == [direct.id, group.id])
     #expect(Conversation.search(recent, for: "lex garcia").map(\.id) == [email.id, group.id])

@@ -66,6 +66,7 @@ enum UXSnapshotRenderer {
             ("33-typing-math-glass-dark", .liquidGlass, "coral", .darkAqua, math),
             ("35-messages-picker", .liquidGlass, "system", .darkAqua, MessageFixtures.scene("picker")),
             ("36-messages-reply", .liquidGlass, "system", .darkAqua, MessageFixtures.scene("reply")),
+            ("36b-messages-reply-direct", .liquidGlass, "system", .darkAqua, MessageFixtures.scene("direct")),
             ("37-messages-expanded", .minimal, "system", .aqua, MessageFixtures.scene("expanded")),
             ("34-typing-no-match-glass-dark", .liquidGlass, "coral", .darkAqua, noResults)
         ]
