@@ -35,7 +35,7 @@ struct MessageFixtures: MessageReading {
                 picker.filter()
                 state.screenStack = [picker]
             } else {
-                let reply = ReplyScreen(route: route, session: data, chat: group, context: nil)
+                let reply = ReplyScreen(route: route, session: data, chat: screen == "direct" ? people[0] : group, context: nil)
                 reply.lines = history
                 if screen == "expanded" {
                     reply.expand()

@@ -113,6 +113,10 @@ private struct ReplyBody: View {
             HStack {
                 Image(systemName: model.chat.group ? "person.2.fill" : "message.fill")
                     .foregroundStyle(.secondary)
+                if let name = model.chat.contactName {
+                    Text(verbatim: name).foregroundStyle(.primary).lineLimit(1)
+                        .layoutPriority(1)
+                }
                 Text(verbatim: model.chat.detail).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if !model.expanded {

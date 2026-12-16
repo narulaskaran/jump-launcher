@@ -9,6 +9,8 @@ struct Conversation: Identifiable, Sendable {
     let detail: String
     let members: [String]
     var group: Bool { id.contains(";+;") }
+    /// Contact name shown beside the handle in a direct chat; nil when unresolved or a group.
+    var contactName: String? { !group && title != detail ? title : nil }
 
     static func resolved(guid: String, label: String, handle: String, members: [String],
                          contacts: MessageContacts) -> Conversation {
