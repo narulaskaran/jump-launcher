@@ -264,44 +264,69 @@ private struct PickerBody: View {
                         ContentUnavailableView("No matching iMessage conversations", systemImage: "bubble.left.and.text.bubble.right")
                     }
                 } else {
+                    let results = model.results
                     ScrollViewReader { reader in
                         ScrollView {
                             LazyVStack(spacing: 3) {
-                                ForEach(Array(model.results.enumerated()), id: \.element.id) { index, chat in
-                                    Button {
+                                ForEach(Array(results.enumerated()), id: \.element.id) { index, chat in
+                                    PickerRowView(
+                                        chat: chat,
+                                        isSelected: model.selectedIndex == index,
+                                        hasDraft: model.session.drafts[chat.id]?.isEmpty == false
+                                    ) {
                                         guard model.results.indices.contains(index), model.results[index].id == chat.id,
                                               let route = model.destination(index) else { return }
                                         model.context?.push(route)
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: chat.group ? "person.2.fill" : "person.fill")
-                                                .frame(width: 32, height: 32).background(.secondary.opacity(0.14), in: Circle())
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(verbatim: chat.title).font(.system(size: 15, weight: .medium))
-                                                if chat.title != chat.detail {
-                                                    Text(verbatim: chat.detail).foregroundStyle(.secondary).font(.caption)
-                                                }
-                                            }.lineLimit(1)
-                                            Spacer()
-                                            if model.session.drafts[chat.id]?.isEmpty == false {
-                                                Text("Draft").foregroundStyle(.orange)
-                                            }
-                                            if model.selectedIndex == index { Image(systemName: "return").foregroundStyle(.secondary) }
-                                        }
-                                        .padding(.horizontal, 12).frame(height: 49)
-                                        .background(model.selectedIndex == index ? Color.accentColor.opacity(0.2) : .clear,
-                                                    in: RoundedRectangle(cornerRadius: 14))
-                                        .contentShape(Rectangle())
-                                    }.buttonStyle(.plain).id(index)
+                                    }
+                                    .id(chat.id)
                                 }
                             }
                         }
-                        .onChange(of: model.selectedIndex) { _, i in reader.scrollTo(i) }
-                        .onChange(of: model.searchQuery) { reader.scrollTo(0, anchor: .top) }
+                        .onChange(of: model.selectedIndex) { _, i in
+                            guard results.indices.contains(i) else { return }
+                            reader.scrollTo(results[i].id)
+                        }
+                        .onChange(of: model.searchQuery) {
+                            if let first = model.results.first {
+                                reader.scrollTo(first.id, anchor: .top)
+                            }
+                        }
                     }
                 }
             }
         }.padding(12)
         .task { if model.loading { await model.load() } }
+    }
+}
+
+private struct PickerRowView: View {
+    let chat: Conversation
+    let isSelected: Bool
+    let hasDraft: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 12) {
+                Image(systemName: chat.group ? "person.2.fill" : "person.fill")
+                    .frame(width: 32, height: 32).background(.secondary.opacity(0.14), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: chat.title).font(.system(size: 15, weight: .medium))
+                    if chat.title != chat.detail {
+                        Text(verbatim: chat.detail).foregroundStyle(.secondary).font(.caption)
+                    }
+                }.lineLimit(1)
+                Spacer()
+                if hasDraft {
+                    Text("Draft").foregroundStyle(.orange)
+                }
+                if isSelected { Image(systemName: "return").foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 12).frame(height: 49)
+            .background(isSelected ? Color.accentColor.opacity(0.2) : .clear,
+                        in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
