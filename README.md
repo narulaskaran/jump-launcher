@@ -16,6 +16,7 @@ Jump uses macOS Liquid Glass for its palette, stays under **40 MB** of idle RAM 
 - **Caffeine** — keep your Mac awake with native IOKit assertions (`Return` toggles, `Tab` sets duration). Menu bar icon appears only while active.
 - **Scripts** — drop executable scripts into `~/.config/jump/scripts` with optional header metadata, arguments, and output display.
 - **Inline math** — exact `Decimal` arithmetic directly in root search.
+- **Dark Mode toggle** — type `dark` or `light` to switch macOS appearance. Asks for Automation access to System Events on first use.
 
 New features plug in as compiled-in Swift modules conforming to `JumpModule` — disabled modules start no watchers or timers.
 

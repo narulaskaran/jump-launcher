@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Send your replies to the selected conversation in Messages.</string>
+    <string>Send your replies in Messages and switch between Light and Dark appearance.</string>
     <key>NSContactsUsageDescription</key>
     <string>Show names and find iMessage conversations by contact name.</string>
     <key>CFBundleDevelopmentRegion</key>

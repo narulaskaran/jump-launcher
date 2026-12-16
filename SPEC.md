@@ -511,3 +511,10 @@ drafts. No conversation metadata in logs, preferences, or usage records.
 Use WAL-aware read-only connections with bounded busy timeout. Reject
 unknown schemas, non-iMessage services and mismatched GUIDs. Both body
 and GUID are Apple event data. Clear a draft only after observing a matching new outgoing row in the selected chat. This does not confirm delivery. On timeout advise checking Messages.
+
+## Dark Mode toggle (post-v1, 2026-12-16)
+
+Module `darkMode`, enabled by default, one typed-query-only root row. `Return`
+reads and inverts `dark mode` of System Events' `appearance preferences` with
+native Apple events. No I/O on start. Automation access is requested on first
+use, with the palette held open while the system prompt is up.
