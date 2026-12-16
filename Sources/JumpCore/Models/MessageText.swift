@@ -32,8 +32,26 @@ public enum MessageText {
 
     public static func key(_ handle: String) -> String {
         if handle.contains("@") { return handle.lowercased() }
-        let digits = handle.filter(\.isNumber)
+        let digits = phoneDigits(handle)
         return digits.isEmpty ? handle.lowercased() : digits
+    }
+
+    /// Extract ASCII digits from a phone handle, stopping before dial pauses or extensions
+    /// such as `,123`, `;ext=4`, or `ext. 4` so contact numbers still match chat.db handles.
+    public static func phoneDigits(_ value: String) -> String {
+        let lower = value.lowercased()
+        var end = lower.endIndex
+        for marker in [";", ",", "ext"] {
+            if let range = lower.range(of: marker), range.lowerBound < end {
+                end = range.lowerBound
+            }
+        }
+        var digits = ""
+        digits.reserveCapacity(16)
+        for byte in lower[..<end].utf8 where byte >= 48 && byte <= 57 {
+            digits.append(Character(UnicodeScalar(byte)))
+        }
+        return digits
     }
 }
 
@@ -61,16 +79,30 @@ public struct MessageContacts: Sendable {
         return key
     }
 
+    private static func normalizedName(_ name: String) -> String {
+        name.split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .lowercased()
+    }
+
     public mutating func add(_ address: String, name: String, nickname: String = "") {
         let key = Self.key(address)
-        guard !key.isEmpty, !name.isEmpty, !ambiguous.contains(key) else { return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !trimmedName.isEmpty, !ambiguous.contains(key) else { return }
         guard let existing = entries[key] else {
-            entries[key] = Entry(name: name, nickname: nickname)
+            entries[key] = Entry(name: trimmedName, nickname: trimmedNickname)
             return
         }
-        // Duplicate cards for one person (e.g. iCloud + Google) share a name: merge them.
-        if existing.name == name {
-            if existing.nickname.isEmpty { entries[key] = Entry(name: name, nickname: nickname) }
+        // Duplicate cards for one person (e.g. iCloud + Google) share a name: merge them,
+        // tolerating case, diacritic, and whitespace differences.
+        if Self.normalizedName(existing.name) == Self.normalizedName(trimmedName) {
+            let prefersNew = !existing.name.utf8.contains(where: { $0 >= 0x80 })
+                && trimmedName.utf8.contains(where: { $0 >= 0x80 })
+            let preferredName = prefersNew ? trimmedName : existing.name
+            let preferredNickname = existing.nickname.isEmpty ? trimmedNickname : existing.nickname
+            entries[key] = Entry(name: preferredName, nickname: preferredNickname)
         } else {
             entries[key] = nil
             ambiguous.insert(key)

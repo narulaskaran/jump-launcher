@@ -129,4 +129,51 @@ import JumpCore
     #expect(Conversation.search(recent, for: "lex garcia").map(\.id) == [email.id, group.id])
     #expect(Conversation.search(recent, for: "dinner").map(\.id) == [group.id])
     #expect(Conversation.search(recent, for: "").map(\.id) == recent.map(\.id))
+    #expect(Conversation.search(recent, for: "(415) 555-0123").map(\.id) == [direct.id, group.id])
+    #expect(Conversation.search(recent, for: "mc").map(\.id) == [direct.id, group.id])
+}
+
+@MainActor @Test func progressiveLoadPreservesSelectionAndUpdatesContacts() async {
+    struct ProgressiveMockStore: MessageReading {
+        let contactsFailed = false
+        let raw: [Conversation]
+        let resolved: [Conversation]
+
+        func conversations(contacts: Bool) async throws -> [Conversation] { resolved }
+        func loadConversationsProgressively(
+            contacts: Bool,
+            onUpdate: @Sendable ([Conversation], Bool) async -> Void
+        ) async throws {
+            await onUpdate(raw, true)
+            await Task.yield()
+            await onUpdate(resolved, false)
+        }
+        func lines(_ guid: String) async throws -> [ChatLine] { [] }
+        func outgoingBaseline(_ guid: String) async throws -> Int64 { 0 }
+    }
+
+    var names = MessageContacts()
+    names.add("+14155550123", name: "Maya Chen")
+    names.add("+14155550199", name: "Sam Lee")
+
+    let raw = [
+        Conversation.resolved(guid: "iMessage;-;+14155550123", label: "", handle: "+14155550123", members: [], contacts: MessageContacts()),
+        Conversation.resolved(guid: "iMessage;-;+14155550199", label: "", handle: "+14155550199", members: [], contacts: MessageContacts())
+    ]
+    let resolved = [
+        Conversation.resolved(guid: "iMessage;-;+14155550123", label: "", handle: "+14155550123", members: [], contacts: names),
+        Conversation.resolved(guid: "iMessage;-;+14155550199", label: "", handle: "+14155550199", members: [], contacts: names)
+    ]
+
+    let session = MessageSession(store: ProgressiveMockStore(raw: raw, resolved: resolved), automationReady: true)
+    let picker = ChatPicker(route: ModuleRoute(moduleID: "messages", screenID: "picker"), session: session, context: nil)
+    await picker.load()
+    #expect(!picker.loading && !picker.loadingContacts)
+    #expect(picker.results.map(\.title) == ["Maya Chen", "Sam Lee"])
+    picker.selectedIndex = 1
+    picker.filter(preserveSelection: true)
+    #expect(picker.selectedIndex == 1)
+    picker.searchQuery = "maya"
+    #expect(picker.results.map(\.title) == ["Maya Chen"])
+    #expect(picker.selectedIndex == 0)
 }
