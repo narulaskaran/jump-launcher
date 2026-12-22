@@ -1,0 +1,20 @@
+{
+  "matching": [
+    {"query": "naïve", "title": "Naive", "score": 1000, "id": "diacritics"},
+    {"query": "東京", "title": "東京", "score": 1000, "id": "unicode"},
+    {"query": "zzz", "title": "Safari", "score": null, "id": "miss"},
+    {"query": "", "title": "Safari", "score": null, "id": "empty"}
+  ],
+  "ranking": [
+    {"entries": [{"key": "old", "score": 8, "ageSeconds": 1209600}, {"key": "recent", "score": 5, "ageSeconds": 0}], "order": ["recent", "old"], "id": "decay"},
+    {"entries": [{"key": "b", "score": 2, "ageSeconds": 0}, {"key": "a", "score": 2, "ageSeconds": 0}], "order": ["a", "b"], "id": "tie"},
+    {"entries": [{"key": "x", "score": 1, "ageSeconds": 0}, {"key": "x", "score": 4, "ageSeconds": 0}, {"key": "y", "score": 3, "ageSeconds": 0}], "order": ["x", "y"], "id": "duplicate"}
+  ],
+  "math": [
+    {"query": "0.1 + 0.2", "raw": "0.3", "id": "decimal"},
+    {"query": "2+3*4", "raw": "14", "id": "precedence"},
+    {"query": "1,250 * 4", "raw": "5000", "id": "grouping"},
+    {"query": "1/0", "raw": null, "id": "zero-divisor"},
+    {"query": "(2+3", "raw": null, "id": "unmatched"}
+  ]
+}

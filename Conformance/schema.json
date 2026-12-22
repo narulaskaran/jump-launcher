@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "features"],
+  "properties": {
+    "version": {"const": 1},
+    "features": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-zA-Z0-9]*[.][a-z][a-zA-Z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["macOS", "Windows"],
+          "properties": {
+            "fixture": {"type": "string", "minLength": 1},
+            "macOS": {"$ref": "#/$defs/support"},
+            "Windows": {"$ref": "#/$defs/support"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "support": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "test"],
+          "properties": {
+            "status": {"const": "implemented"},
+            "test": {"type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9./-]*$"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason"],
+          "properties": {
+            "status": {"const": "unsupported"},
+            "reason": {"type": "string", "pattern": "^[^|\\r\\n]*\\S +\\S[^|\\r\\n]*$"}
+          }
+        }
+      ]
+    }
+  }
+}
