@@ -17,3 +17,5 @@ design/
 *.p12
 *.pem
 *.cer
+
+__pycache__/

@@ -68,3 +68,7 @@ See [AGENTS.md](AGENTS.md) for the codebase layout, engineering invariants, QA c
 ## License
 
 [MIT](LICENSE)
+
+## Platform support
+
+See the [support matrix](Conformance/SUPPORT.md) and [contributor checks](CONTRIBUTING.md).

@@ -1,0 +1,17 @@
+{
+  "matching": [
+    {"query":"naïve","title":"Naive","score":1000},
+    {"query":"東京","title":"東京","score":1000},
+    {"query":"zzz","title":"Safari","score":null}
+  ],
+  "ranking": [
+    {"entries":[{"key":"old","score":8,"ageSeconds":1209600},{"key":"recent","score":5,"ageSeconds":0}],"order":["recent","old"]},
+    {"entries":[{"key":"b","score":2,"ageSeconds":0},{"key":"a","score":2,"ageSeconds":0}],"order":["a","b"]}
+  ],
+  "math": [
+    {"query":"0.1 + 0.2","raw":"0.3"},
+    {"query":"2+3*4","raw":"14"},
+    {"query":"1,250 * 4","raw":"5000"},
+    {"query":"1/0","raw":null}
+  ]
+}

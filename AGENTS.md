@@ -8,6 +8,8 @@ See [SPEC.md](SPEC.md) for the v1 technical specification.
 
 ## Project Structure
 
+- `Conformance/` and [CONTRIBUTING.md](CONTRIBUTING.md) — follow the cross-platform contract for every feature on either platform. Require implementation and native tests or an explicit unsupported reason on each platform. Regenerate the matrix and run portable checks. Never add wiring-only exceptions.
+
 - `Package.swift` — SwiftPM manifest (`JumpCore` pure library, `JumpApp` executable, `JumpCoreTests`, `JumpAppTests`).
 - `Sources/JumpCore/` — Foundation + CryptoKit only (no AppKit/SwiftUI/SwiftData): `Matching/` (`FuzzyMatcher`, `FrecencyScorer`, `PaletteAggregator`, `AppCanonicalizer`, `MessageMatcher`), `Math/` (`MathEngine`), `Scripts/` (`ScriptHeaderParser`), `Security/` (`ClipboardCrypto`), `Models/` (`CoreModels`, `RetentionPolicy`, `CaffeineDurationParser`, `MessageText`).
 - `Sources/JumpApp/` — Native macOS app:
