@@ -35,6 +35,10 @@ Commit the regenerated matrix. On macOS 26 with Swift 6.2 or newer run
 `swift test -Xswiftc -warnings-as-errors` and
 `swift build -c release -Xswiftc -warnings-as-errors`.
 
+CI skips the macOS job when none of its inputs changed. When the Swift build or
+tests start reading a new path, add it to the `changes` job in
+[the workflow](.github/workflows/conformance.yml).
+
 ## Linux conformance
 
 With Docker available and Python jsonschema installed as above, run from the repository root
