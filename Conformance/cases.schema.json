@@ -7,8 +7,9 @@
       "type": "array", "minItems": 1,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["query", "title", "score"],
+        "required": ["id", "query", "title", "score"],
         "properties": {
+          "id": {"type": "string", "minLength": 1},
           "query": {"type": "string"}, "title": {"type": "string"},
           "score": {"type": ["integer", "null"]}
         }
@@ -18,8 +19,9 @@
       "type": "array", "minItems": 1,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["entries", "order"],
+        "required": ["id", "entries", "order"],
         "properties": {
+          "id": {"type": "string", "minLength": 1},
           "entries": {
             "type": "array", "minItems": 1,
             "items": {
@@ -39,8 +41,8 @@
       "type": "array", "minItems": 1,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["query", "raw"],
-        "properties": {"query": {"type": "string"}, "raw": {"type": ["string", "null"]}}
+        "required": ["id", "query", "raw"],
+        "properties": {"id": {"type": "string", "minLength": 1}, "query": {"type": "string"}, "raw": {"type": ["string", "null"]}}
       }
     }
   }

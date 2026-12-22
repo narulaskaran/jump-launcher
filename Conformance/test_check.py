@@ -74,3 +74,23 @@ class ContractTests(unittest.TestCase):
         del cases['math'][0]['raw']
         with self.assertRaises(ValidationError):
             check.Draft202012Validator(check.load('cases.schema.json')).validate(cases)
+
+    def test_missing_or_duplicate_behavior(self):
+        for group, rows in check.load('cases.json').items():
+            for index in range(len(rows)):
+                with self.subTest(group=group, index=index):
+                    cases = check.load('cases.json')
+                    cases[group].pop(index)
+                    with self.assertRaises(ValueError):
+                        check.validate_cases(self.data, cases)
+            cases = check.load('cases.json')
+            cases[group].append(rows[0])
+            with self.assertRaises(ValueError):
+                check.validate_cases(self.data, cases)
+
+    def test_fixture_mapping(self):
+        row = self.data['features']['search.match']
+        del row['fixture']
+        self.reject()
+        row['fixture'] = 'math'
+        self.reject()

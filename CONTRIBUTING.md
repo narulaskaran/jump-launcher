@@ -35,6 +35,27 @@ Commit the regenerated matrix. On macOS 26 with Swift 6.2 or newer run
 `swift test -Xswiftc -warnings-as-errors` and
 `swift build -c release -Xswiftc -warnings-as-errors`.
 
+## Linux conformance
+
+With Docker available and Python jsonschema installed as above, run from the repository root
+
+```sh
+./Conformance/linux.sh
+```
+
+This runs validation and negative tests, then builds an ephemeral package in
+the official Swift 6.2 container using a read-only checkout. The package copies
+the production matcher, frecency scorer, math engine and supporting models,
+plus the same ConformanceTests.swift and JSON used on macOS. No host Swift
+installation is needed. Linux tests portable behavior only. Full app tests and
+platform integrations still require macOS. No Windows parity has been verified.
+
+For shared behavior, set the manifest's `fixture` to the JSON suite name.
+Register its required case IDs in `FIXTURES` and its Swift test in `SWIFT`.
+Use unique stable IDs for positive, boundary and rejection cases. Keep every
+case in the shared loop. The matrix distinguishes shared behavior, native
+tests (which may cover only part of an integration), and static wiring checks.
+
 ## First Windows implementation
 
 Windows has no port or passing native test job. The validator rejects Windows

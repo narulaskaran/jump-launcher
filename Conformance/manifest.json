@@ -18,7 +18,7 @@
   "caffeine.toggle": {"macOS": {"status": "implemented", "test": "wiring/caffeine.toggle"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "calculator.copyFormatted": {"macOS": {"status": "implemented", "test": "wiring/calculator.copyFormatted"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "calculator.copyRaw": {"macOS": {"status": "implemented", "test": "wiring/calculator.copyRaw"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
-  "calculator.evaluate": {"macOS": {"status": "implemented", "test": "sharedMath"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
+  "calculator.evaluate": {"fixture": "math", "macOS": {"status": "implemented", "test": "sharedMath"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "calculator.module": {"macOS": {"status": "implemented", "test": "wiring/calculator.module"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "clipboard.clear-all": {"macOS": {"status": "implemented", "test": "wiring/clipboard.clear-all"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "clipboard.confirm-clear-all": {"macOS": {"status": "implemented", "test": "wiring/clipboard.confirm-clear-all"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
@@ -53,6 +53,6 @@
   "scripts.screen-output": {"macOS": {"status": "implemented", "test": "wiring/scripts.screen-output"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "scripts.stop": {"macOS": {"status": "implemented", "test": "wiring/scripts.stop"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
   "scripts.submit": {"macOS": {"status": "implemented", "test": "wiring/scripts.submit"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
-  "search.match": {"macOS": {"status": "implemented", "test": "sharedMatching"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
-  "search.rank": {"macOS": {"status": "implemented", "test": "sharedRanking"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}}
+  "search.match": {"fixture": "matching", "macOS": {"status": "implemented", "test": "sharedMatching"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}},
+  "search.rank": {"fixture": "ranking", "macOS": {"status": "implemented", "test": "sharedRanking"}, "Windows": {"status": "unsupported", "reason": "No Windows port exists yet."}}
 }}

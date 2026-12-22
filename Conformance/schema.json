@@ -15,6 +15,7 @@
           "additionalProperties": false,
           "required": ["macOS", "Windows"],
           "properties": {
+            "fixture": {"type": "string", "minLength": 1},
             "macOS": {"$ref": "#/$defs/support"},
             "Windows": {"$ref": "#/$defs/support"}
           }
