@@ -1,4 +1,4 @@
-using Jump;
+﻿using Jump;
 using System.IO;
 using System.Globalization;
 
@@ -8,6 +8,40 @@ internal static class Program
     static void Check(string id, bool passed)
     {
         if (!passed || !Passed.Add(id)) throw new Exception($"Failed or duplicate: {id}");
+    }
+
+    static void Require(bool passed, string what)
+    {
+        if (!passed) throw new Exception($"Failed: {what}");
+    }
+
+    static void CheckCatalog(string directory)
+    {
+        var file = Path.Combine(directory, "apps.index");
+        var catalog = new Catalog(directory);
+        Require(catalog.Load() == null, "a missing index is empty");
+        var icon = new byte[Indexer.IconBytes];
+        icon[0] = icon[3] = 255;
+        Indexer.Write(file, [("Plain", "plain", null, null), ("Décor", "decor", @"C:\Apps\Decor.exe", icon)]);
+        var entries = catalog.Load()!;
+        Require(entries.Length == 2 && entries[0] is { Target: null, Icon: -1 } && entries[1] is { Title: "Décor", Target: @"C:\Apps\Decor.exe" }, "index round trip");
+        Require(catalog.Icon(entries[0].Icon) == null && catalog.Icon(entries[1].Icon) is { Width: 64 }, "icons load on demand");
+        Require(ReferenceEquals(catalog.Icon(entries[1].Icon), catalog.Icon(entries[1].Icon)), "visible icons are shared");
+        Indexer.Write(Path.Combine(directory, "short"), [("A", "a", null, icon)]);
+        var damaged = new Catalog(Directory.CreateDirectory(Path.Combine(directory, "damaged")).FullName);
+        File.WriteAllBytes(Path.Combine(directory, "damaged", "apps.index"), File.ReadAllBytes(Path.Combine(directory, "short"))[..^9]);
+        Require(damaged.Load() == null, "a truncated index is rejected");
+        // The file stays open for icons, so release it before the directory is removed.
+        File.WriteAllText(Path.Combine(directory, "damaged", "apps.index"), "bad");
+        Require(damaged.Load() == null, "a foreign index is rejected");
+        catalog.Close();
+        Require(catalog.Icon(entries[1].Icon) == null, "a closed index has no icons");
+
+        byte[] straight = [200, 100, 50, 128], opaque = [200, 100, 50, 0], ready = [100, 50, 25, 128];
+        int center = (31 * 64 + 31) * 4;
+        Require(Indexer.Normalize(straight, 1, 1)[center..(center + 4)].SequenceEqual(ready), "straight alpha is premultiplied");
+        Require(Indexer.Normalize(ready, 1, 1)[center..(center + 4)].SequenceEqual(ready), "premultiplied alpha is kept");
+        Require(Indexer.Normalize(opaque, 1, 1)[center + 3] == 255, "icons without alpha are opaque");
     }
 
     [STAThread]
@@ -67,10 +101,16 @@ internal static class Program
             Check("scripts.submit", plan?.ArgumentList.Last() == "a b" && !plan.UseShellExecute);
             using var output = new StreamReader(new MemoryStream(new byte[9000]));
             Check("scripts.screen-output", !entry.Silent && Modules.Drain(output).GetAwaiter().GetResult().Length == 8192);
+            Require(modules.PrepareScript(entry with { Labels = ["?Optional"] }, _ => null, _ => true) is null, "cancelling an optional prompt stops the script");
+            Require(modules.PrepareScript(entry with { Labels = ["?Optional"] }, _ => "", _ => true) != null, "an optional prompt can be empty");
             File.Delete(file);
             Check("core.reloadScripts", !modules.Search("script fixture").Any());
         }
         finally { directory.Delete(true); }
+        var cache = Directory.CreateTempSubdirectory("jump-index-");
+        try { CheckCatalog(cache.FullName); }
+        finally { cache.Delete(true); }
+        Require(fixture.ToString() == "Jump Fixture", "rows announce their title");
         var window = new MainWindow(preview:true);
         var settings = window.Settings().Select(x => x.Title).ToArray();
         Check("core.module", settings.Contains("Appearance"));

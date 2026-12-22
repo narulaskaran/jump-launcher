@@ -7,6 +7,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Jump</AssemblyName>
     <ApplicationIcon>Jump.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Idle footprint matters more than throughput for a resident launcher. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup><InternalsVisibleTo Include="Jump.NativeTests" />
     <ProjectReference Include="../Core/Jump.Core.csproj" />

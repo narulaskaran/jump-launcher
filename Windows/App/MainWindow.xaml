@@ -17,23 +17,23 @@
  <StackPanel>
   <Grid Height="63" Margin="12,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <Image Source="Jump.png" Width="36" Height="36" Margin="0,0,13,0"/>
+   <Image x:Name="logo" Width="36" Height="36" Margin="0,0,13,0"/>
    <Grid Grid.Column="1" VerticalAlignment="Center" TextElement.FontSize="22">
     <TextBlock x:Name="ghost" Margin="2,0" Foreground="#98A2B6"/>
     <TextBox x:Name="query" AutomationProperties.Name="Search Jump" Background="Transparent" BorderThickness="0" Padding="0" Foreground="#FFFFFF" CaretBrush="White" VerticalContentAlignment="Center" MaxLength="1024"/>
    </Grid>
-   <Button Grid.Column="2" x:Name="gear" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="17" Width="32" Height="32" Background="Transparent" BorderThickness="0" Foreground="#BDC6D8" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"/>
+   <Button Grid.Column="2" x:Name="gear" Focusable="False" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="17" Width="32" Height="32" Background="Transparent" BorderThickness="0" Foreground="#BDC6D8" ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"/>
   </Grid>
-  <ListBox x:Name="results" AutomationProperties.Name="Results" MaxHeight="336" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" Foreground="White" BorderThickness="0" Padding="0" Focusable="False">
+  <ListBox x:Name="results" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Results" MaxHeight="338" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" Foreground="White" BorderThickness="0" Padding="0" Focusable="False">
    <ListBox.ItemTemplate><DataTemplate>
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Grid Width="26" Height="26" HorizontalAlignment="Left">
-      <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" Foreground="#B9CFFF" FontSize="20" VerticalAlignment="Center" HorizontalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-      <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock Text="{Binding Glyph, Mode=OneTime}" FontFamily="Segoe MDL2 Assets" Foreground="#B9CFFF" FontSize="20" VerticalAlignment="Center" HorizontalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Icon, Mode=OneTime}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      <Image Source="{Binding Icon, Mode=OneTime}" RenderOptions.BitmapScalingMode="HighQuality"/>
      </Grid>
-     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="1" Text="{Binding Title}" FontSize="16" FontWeight="Medium"/>
-     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="2" Text="{Binding Detail}" ToolTip="{Binding Detail}" MaxWidth="275" Foreground="#BBC4D5" Margin="14,0,0,0" FontSize="13"/>
+     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="1" Text="{Binding Title, Mode=OneTime}" FontSize="16" FontWeight="Medium"/>
+     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Grid.Column="2" Text="{Binding Detail, Mode=OneTime}" ToolTip="{Binding Detail, Mode=OneTime}" MaxWidth="275" Foreground="#BBC4D5" Margin="14,0,0,0" FontSize="13"/>
     </Grid>
    </DataTemplate></ListBox.ItemTemplate>
   </ListBox>

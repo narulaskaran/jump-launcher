@@ -5,47 +5,42 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
+using System.Windows.Threading;
+using System.Runtime;
 using System.Globalization;
 using Jump.Core;
 using Microsoft.Win32;
 
 namespace Jump;
 
-internal record Item(string Title, string Detail, string Glyph, Action Run, string? Path = null, ImageSource? Icon = null, bool Stay = false);
+internal record Item(string Title, string Detail, string Glyph, Action Run, string? Path = null, Func<ImageSource?>? Load = null, bool Stay = false)
+{
+    public ImageSource? Icon => Load?.Invoke();
+    // UI Automation reads this for list rows.
+    public override string ToString() => Title;
+}
 
 public partial class MainWindow : Window
 {
     readonly Apps apps;
     readonly Modules modules;
+    readonly DispatcherTimer idle = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
     const string Pref = @"Software\JumpLauncher";
     bool minimal = Registry.GetValue(@"HKEY_CURRENT_USER\" + Pref, "Minimal", 0) is 1;
     bool settings, updating;
     Item? target;
     string previous = "";
-    static bool restart;
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int attr, ref int value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(nint h, ref ThicknessNative m);
     [StructLayout(LayoutKind.Sequential)] struct ThicknessNative { public int left, right, top, bottom; }
-    [STAThread]
-    public static void Main(string[] args)
-    {
-        using var gate = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\JumpLauncher.Show", out bool created);
-        if (!created) { gate.Set(); return; }
-        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var w = new MainWindow(true);
-        app.MainWindow = w;
-        var listener = ThreadPool.RegisterWaitForSingleObject(gate, (_, _) => w.Dispatcher.InvokeAsync(w.Toggle), null, -1, false);
-        if (!args.Contains("--background")) w.Toggle();
-        app.Run();
-        listener.Unregister(null);
-        gate.Dispose();
-        if (restart) Process.Start(Environment.ProcessPath!);
-    }
     public MainWindow(bool active = false, bool preview = false)
     {
         InitializeComponent();
+        // Decode at the largest size it is ever drawn instead of keeping the full image.
+        var image = new System.Windows.Media.Imaging.BitmapImage();
+        image.BeginInit(); image.UriSource = new Uri("pack://application:,,,/Jump;component/Jump.png"); image.DecodePixelWidth = 108; image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; image.EndInit(); image.Freeze();
+        logo.Source = image;
         modules = new Modules(Refresh, preview);
         apps = preview ? new Apps(Refresh, Array.Empty<(string Title, string Id, string? Target)>()) : new Apps(Refresh);
         query.TextChanged += (_, _) => Update();
@@ -57,12 +52,15 @@ public partial class MainWindow : Window
         gear.Click += (_, _) => Open(null);
         PreviewKeyDown += Keys;
         Deactivated += (_, _) => { if (IsVisible) Hide(); };
+        idle.Tick += (_, _) => Reclaim();
+        IsVisibleChanged += (_, _) => { idle.Stop(); if (!IsVisible) idle.Start(); };
         Closed += (_, _) => modules.Dispose();
         SourceInitialized += (_, _) => StylePanel();
         if (active)
         {
             new WindowInteropHelper(this).EnsureHandle();
             Bridge.Start(() => Dispatcher.InvokeAsync(Toggle));
+            idle.Start();
         }
     }
     void StylePanel()
@@ -90,15 +88,40 @@ public partial class MainWindow : Window
         query.Focus();
         Keyboard.Focus(query);
     }
-    void Toggle()
+    [DllImport("user32.dll")] static extern nint MonitorFromWindow(nint hwnd, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
+    [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size, L, T, R, B, WorkL, WorkT, WorkR, WorkB, Flags; }
+    // Open on the monitor the user is working on, in its physical pixels.
+    void Place()
+    {
+        var monitor = MonitorFromWindow(GetForegroundWindow(), 1);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info) || GetDpiForMonitor(monitor, 0, out var dpi, out _) != 0) return;
+        double scale = dpi / 96d, width = (info.WorkR - info.WorkL) / scale, height = (info.WorkB - info.WorkT) / scale;
+        Width = Math.Min(640, width - 24);
+        SetWindowPos(new WindowInteropHelper(this).Handle, 0, info.WorkL + (int)((width - Width) / 2 * scale),
+            info.WorkT + (int)(Math.Max(12, Math.Min(height * .24, height - 490)) * scale), 0, 0, 0x15);
+    }
+    // Drop rows, icons and garbage once the panel has been closed for a moment.
+    void Reclaim()
+    {
+        idle.Stop();
+        if (IsVisible) return;
+        results.ItemsSource = null;
+        apps.ReleaseIcons();
+        UpdateLayout();
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    }
+    internal void Toggle()
     {
         if (IsVisible) { Hide(); return; }
-        settings = false; target = null; query.Clear(); Update();
-        var area = SystemParameters.WorkArea;
-        Width = Math.Min(640, area.Width - 24);
-        Left = area.Left + (area.Width - Width) / 2;
-        Top = area.Top + Math.Max(12, Math.Min(area.Height * .24, area.Height - 490));
-        Show(); FocusPanel();
+        settings = false; target = null; modules.ForgetScripts();
+        updating = true; query.Clear(); updating = false; Update();
+        Place(); Show(); FocusPanel();
+        apps.ReloadIfStale();
         if (SystemParameters.ClientAreaAnimation) surface.BeginAnimation(OpacityProperty, new DoubleAnimation(.6, 1, TimeSpan.FromMilliseconds(100)));
     }
     void Refresh() => Dispatcher.InvokeAsync(() => { if (IsVisible) Update(true); });
@@ -109,9 +132,9 @@ public partial class MainWindow : Window
             minimal = !minimal; using var key = Registry.CurrentUser.CreateSubKey(Pref); key.SetValue("Minimal", minimal ? 1 : 0); StylePanel();
         }, Stay: true);
         foreach (var entry in modules.Search("clipboard history").Where(x => x.Glyph == "\uE77F")) yield return entry;
-        yield return new("Reload applications", "Refresh index", "\uE72C", apps.Reload);
+        yield return new("Reload applications", apps.Indexing ? "Refreshing…" : "Refresh index", "\uE72C", apps.Reload, Stay: true);
         yield return new("Open scripts folder", "PowerShell", "\uE8B7", () => modules.Search("scripts folder").First().Run());
-        yield return new("Restart Jump", "Relaunch", "\uE777", () => { restart = true; Application.Current.Shutdown(); });
+        yield return new("Restart Jump", "Relaunch", "\uE777", () => { Program.Restart = true; Application.Current.Shutdown(); });
         yield return new("Quit Jump", "Until next launch", "\uE8BB", () => Application.Current.Shutdown());
     }
     internal IEnumerable<Item> Search(string q)
@@ -166,7 +189,7 @@ public partial class MainWindow : Window
     void Run(Item item)
     {
         try { if (!item.Stay) Hide(); item.Run(); if (item.Stay) { Update(true); query.Focus(); } }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Jump", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Dialog.Show(ex.Message); }
     }
     void Keys(object sender, KeyEventArgs e)
     {
@@ -184,6 +207,10 @@ public partial class MainWindow : Window
             case Key.Up:
                 int n = results.Items.Count;
                 if (n > 0) { results.SelectedIndex = (results.SelectedIndex + n + (e.Key == Key.Down ? 1 : -1)) % n; results.ScrollIntoView(results.SelectedItem); }
+                break;
+            case Key.PageDown:
+            case Key.PageUp:
+                if (results.Items.Count > 0) { results.SelectedIndex = Math.Clamp(results.SelectedIndex + (e.Key == Key.PageDown ? 7 : -7), 0, results.Items.Count - 1); results.ScrollIntoView(results.SelectedItem); }
                 break;
             case Key.Tab:
             case Key.Right when query.CaretIndex == query.Text.Length && query.SelectionLength == 0:

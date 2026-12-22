@@ -1,12 +1,9 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Jump.Core;
 
@@ -14,19 +11,13 @@ namespace Jump;
 
 internal sealed class Apps
 {
-    private record Entry(string Title, string Id, string? Target, ImageSource? Icon = null)
-    {
-        public string Path => @"shell:AppsFolder\" + Id;
-    }
-
     private record Usage(double Score, DateTimeOffset LastUsed);
-    private static readonly string history = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump", "usage.json");
+    private static readonly string history = Path.Combine(Program.Data, "usage.json");
     private readonly Dictionary<string, Usage> usage;
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Action refresh;
     private Entry[] entries = [];
-    private int generation;
+    private readonly Catalog? catalog;
     private Task save = Task.CompletedTask;
 
     public Apps(Action refresh)
@@ -34,6 +25,8 @@ internal sealed class Apps
         this.refresh = refresh;
         try { usage = JsonSerializer.Deserialize<Dictionary<string, Usage>>(File.ReadAllText(history)) ?? []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { usage = []; }
+        catalog = new Catalog(Program.Data);
+        entries = catalog.Load() ?? [];
         Reload();
     }
 
@@ -44,74 +37,22 @@ internal sealed class Apps
         entries = fixtures.Select(f => new Entry(f.Title, f.Id, f.Target)).ToArray();
     }
 
-    public void Reload()
+    public bool Indexing => catalog?.Busy == true;
+    public void ReleaseIcons() => catalog?.ReleaseIcons();
+
+    // New installs appear without a manual reload, at most one background scan per interval.
+    public void ReloadIfStale()
     {
-        int version = Interlocked.Increment(ref generation);
-        // Windows already merges per-user and common Start shortcuts with packaged apps
-        // in AppsFolder. Keep shell COM objects on one STA and publish frozen data only.
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                var found = Discover();
-                Publish(found, version);
-                var withIcons = found.ToArray();
-                for (int i = 0; i < found.Length; ++i)
-                {
-                    if (Volatile.Read(ref generation) != version) return;
-                    var app = found[i];
-                    withIcons[i] = app with { Icon = IconFor(app.Path) ?? IconFor(app.Target) };
-                    if (i == 15) Publish(withIcons.ToArray(), version);
-                }
-                Publish(withIcons, version);
-            }
-            catch (Exception e) { Trace.TraceWarning("Jump catalog: {0}", e.Message); }
-        })
-        { IsBackground = true, Name = "Jump app catalog" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
+        if (catalog != null && DateTime.UtcNow - catalog.Updated > TimeSpan.FromMinutes(10)) Reload();
     }
 
-    private void Publish(Entry[] snapshot, int version) => dispatcher.InvokeAsync(() =>
+    public void Reload()
     {
-        if (version != generation) return;
-        entries = snapshot;
-        refresh();
-    }, DispatcherPriority.Background);
-
-    private static Entry[] Discover()
-    {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
-        dynamic folder = shell.NameSpace("shell:AppsFolder");
-        dynamic items = folder.Items();
-        var found = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            int count = items.Count;
-            for (int i = 0; i < count; i++)
+        if (catalog?.Update(found => dispatcher.InvokeAsync(() =>
             {
-                dynamic item = items.Item(i);
-                if (item is null) continue;
-                try
-                {
-                    string? title = item.Name;
-                    string? id = item.Path;
-                    if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(id)) continue;
-                    string? target = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
-                    if (target == null || !Path.IsPathFullyQualified(target)) target = null;
-                    found.TryAdd(id, new Entry(title, id, target));
-                }
-                catch (COMException) { /* A stale shortcut must not invalidate the rest. */ }
-                finally { Marshal.ReleaseComObject(item); }
-            }
-        }
-        finally
-        {
-            Marshal.ReleaseComObject(items);
-            Marshal.ReleaseComObject(folder);
-            Marshal.ReleaseComObject(shell);
-        }
-        return found.Values.OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                if (found != null) entries = found;
+                refresh();
+            }, DispatcherPriority.Background)) == true) refresh();
     }
 
     private double Rank(string id, DateTimeOffset now) =>
@@ -132,7 +73,7 @@ internal sealed class Apps
         }
         foreach (var (app, _) in matches.OrderByDescending(m => m.Score)
                     .ThenBy(m => m.App.Title, StringComparer.CurrentCultureIgnoreCase))
-            yield return new Item(app.Title, "Application", "\uECAA", () => Open(app), app.Path, app.Icon);
+            yield return new Item(app.Title, "Application", "\uECAA", () => Open(app), app.Path, catalog == null ? null : () => catalog.Icon(app.Icon));
     }
 
     private void Open(Entry app)
@@ -191,24 +132,35 @@ internal sealed class Apps
                 ("explorer" or "cmd" or "python" or "pythonw" or "java" or "javaw" or "node" or "pwsh" or "powershell" or "dotnet");
     }
 
-    private static void Report(string message) => MessageBox.Show(message, "Jump", MessageBoxButton.OK, MessageBoxImage.Information);
+    private static void Report(string message) => Dialog.Show(message);
 
     private async void Close(Entry app, bool restart = false, bool force = false)
     {
-        if (force && MessageBox.Show($"Force quit {app.Title}? Unsaved changes may be lost.",
-                "Jump", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (force && !Dialog.Ask($"Force quit {app.Title}? Unsaved changes may be lost.")) return;
         try
         {
             var count = await Task.Run(() =>
             {
                 int matched = 0;
+                if (app.Target == null && !force)
+                {
+                    // Store app windows belong to a shared frame host, so find them by app identity.
+                    var frames = StoreWindows.For(app.Id);
+                    foreach (var frame in frames) StoreWindows.Close(frame);
+                    if (frames.Count > 0)
+                    {
+                        if (restart && !SpinWait.SpinUntil(() => frames.TrueForAll(f => !StoreWindows.IsOpen(f)), 6000))
+                            throw new InvalidOperationException($"{app.Title} is still running. Finish closing it before relaunching.");
+                        return frames.Count;
+                    }
+                }
                 foreach (var p in Process.GetProcesses())
                 {
                     using (p)
                     {
                         try
                         {
-                            if (p.Id == Environment.ProcessId || p.MainWindowHandle == IntPtr.Zero) continue;
+                            if (p.Id == Environment.ProcessId || p.MainWindowHandle == IntPtr.Zero && !(force && app.Target == null)) continue;
                             if (app.Target != null)
                             {
                                 if (!string.Equals(p.MainModule?.FileName, app.Target, StringComparison.OrdinalIgnoreCase)) continue;
@@ -239,40 +191,4 @@ internal sealed class Apps
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetApplicationUserModelId(IntPtr process, ref uint length, StringBuilder id);
-
-    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IImageFactory
-    {
-        [PreserveSig] int GetImage(NativeSize size, uint flags, out IntPtr bitmap);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeSize { public int Width, Height; }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int SHCreateItemFromParsingName(string name, IntPtr bind, ref Guid iid,
-        [MarshalAs(UnmanagedType.Interface)] out IImageFactory factory);
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr obj);
-
-    private static ImageSource? IconFor(string? name)
-    {
-        if (name == null) return null;
-        var iid = typeof(IImageFactory).GUID;
-        if (SHCreateItemFromParsingName(name, IntPtr.Zero, ref iid, out var factory) != 0) return null;
-        IntPtr h = IntPtr.Zero;
-        try
-        {
-            if (factory.GetImage(new NativeSize { Width = 64, Height = 64 }, 4, out h) != 0 || h == IntPtr.Zero) return null;
-            var bitmap = Imaging.CreateBitmapSourceFromHBitmap(h, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            bitmap.Freeze();
-            return bitmap;
-        }
-        catch (Exception e) when (e is COMException or ArgumentException or NotSupportedException) { return null; }
-        finally
-        {
-            if (h != IntPtr.Zero) DeleteObject(h);
-            Marshal.ReleaseComObject(factory);
-        }
-    }
 }

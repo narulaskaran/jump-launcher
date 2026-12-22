@@ -13,9 +13,9 @@ using Microsoft.Win32;
 
 namespace Jump;
 
-internal sealed class Modules : IDisposable
+internal sealed partial class Modules : IDisposable
 {
-    private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump", "History");
+    private static readonly string Root = Path.Combine(Program.Data, "History");
     private readonly bool preview;
     private bool simulatedClipboard;
     private readonly bool customScripts;
@@ -60,7 +60,7 @@ internal sealed class Modules : IDisposable
                 yield return new("Keep awake indefinitely", status, "\uE706", () => SetAwake(true));
             else
             {
-                var m = Regex.Match(arg, @"^(\d*\.?\d+)\s*(m|min|minutes?|h|hrs?|hours?)?$");
+                var m = Duration().Match(arg);
                 if (double.TryParse(m.Groups[1].Value, CultureInfo.InvariantCulture, out var n) &&
                     (n /= m.Groups[2].Value.StartsWith('m') ? 60 : 1) is >= (1d / 3600) and <= 168)
                     yield return new($"Keep awake for {n * 60:0.##} minutes", status, "\uE706", () => SetAwake(true, TimeSpan.FromHours(n)));
@@ -72,7 +72,7 @@ internal sealed class Modules : IDisposable
         if ((q.StartsWith("clear") || q.StartsWith("clipboard clear")) && Matches("clear clipboard history clipboard clear") && ClipboardEnabled)
             yield return new("Clear Jump clipboard history", "Delete all saved copies", "\uE74D", () =>
             {
-                if (MessageBox.Show("Delete all Jump clipboard history?", "Jump", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Clear();
+                if (Dialog.Ask("Delete all Jump clipboard history?")) Clear();
             });
         if (parts[0] is "clip" or "clipboard" || q == "history")
         {
@@ -83,9 +83,9 @@ internal sealed class Modules : IDisposable
                 clipboardError ?? (ClipboardEnabled ? "Deletes all saved copies" : "Encrypted  ·  100 items  ·  30 days"), "\uE77F",
                 () =>
                 {
-                    if (MessageBox.Show(ClipboardEnabled ? "Disable history and delete all saved copies?" :
+                    if (Dialog.Ask(ClipboardEnabled ? "Disable history and delete all saved copies?" :
                     "Save future text and image copies on this PC for up to 30 days? Sensitive data may be captured. Jump skips copies marked private.",
-                    "Jump clipboard history", MessageBoxButton.YesNo) == MessageBoxResult.Yes) ClipboardEnabled = !ClipboardEnabled;
+                    "Jump clipboard history")) ClipboardEnabled = !ClipboardEnabled;
                 });
         }
 
@@ -94,7 +94,7 @@ internal sealed class Modules : IDisposable
             Directory.CreateDirectory(Scripts);
             Process.Start(new ProcessStartInfo(Scripts) { UseShellExecute = true });
         });
-        foreach (var script in ReadScripts())
+        foreach (var script in ScriptList())
             if (parts[0] is "script" or "scripts" ? script.Title.Contains(arg, StringComparison.OrdinalIgnoreCase) : Matches(script.Title))
                 yield return new(script.Title, script.Detail, "\uE756", () => RunScript(script));
     }
@@ -116,7 +116,8 @@ internal sealed class Modules : IDisposable
     {
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         foreach (var name in new[] { "AppsUseLightTheme", "SystemUsesLightTheme" }) key.SetValue(name, light ? 1 : 0);
-        SendMessageTimeout(0xffff, 0x1a, 0, "ImmersiveColorSet", 2, 100, out _);
+        // Every top-level window may take the full timeout, so never broadcast from the UI thread.
+        Task.Run(() => SendMessageTimeout(0xffff, 0x1a, 0, "ImmersiveColorSet", 2, 100, out _));
         refresh();
     }
 
@@ -197,7 +198,9 @@ internal sealed class Modules : IDisposable
         {
             if (f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-30) || ++i > 100) { f.Delete(); continue; }
             bool image = f.Name.EndsWith(".png.jumpclip");
-            history.Add((f.FullName, image ? $"Image  ·  {f.LastWriteTime:g}" : Preview(Read(f.FullName)), image));
+            // One damaged copy must not disable the remaining history.
+            try { history.Add((f.FullName, image ? $"Image  ·  {f.LastWriteTime:g}" : Preview(Read(f.FullName)), image)); }
+            catch (Exception e) when (e is CryptographicException or IOException or UnauthorizedAccessException) { Program.Log("clipboard", $"Skipped {f.Name}: {e.Message}"); }
         }
     }
 
@@ -247,6 +250,17 @@ internal sealed class Modules : IDisposable
     private bool TrustedLocation(string path) => new[] { Scripts, Path.GetDirectoryName(Scripts)!, path }
         .All(p => !File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint));
 
+    private List<Script>? scripts;
+    private DateTime scriptsStamp;
+    public void ForgetScripts() => scripts = null;
+    // The panel forgets the list each time it opens. While typing, only added or removed files trigger a read.
+    private List<Script> ScriptList()
+    {
+        var stamp = Directory.GetLastWriteTimeUtc(Scripts);
+        if (scripts == null || stamp != scriptsStamp) (scripts, scriptsStamp) = (ReadScripts(), stamp);
+        return scripts;
+    }
+
     internal List<Script> ReadScripts()
     {
         List<Script> list = [];
@@ -259,7 +273,7 @@ internal sealed class Modules : IDisposable
                 var meta = new Dictionary<string, string>();
                 foreach (var line in File.ReadLines(path).Take(30))
                 {
-                    var m = Regex.Match(line, @"^\s*#\s*@jump\.(title|subtitle|mode|arg[1-9])\s+(.+)$");
+                    var m = Header().Match(line);
                     if (m.Success) meta[m.Groups[1].Value] = m.Groups[2].Value.Trim();
                 }
                 list.Add(new(meta.GetValueOrDefault("title", Path.GetFileNameWithoutExtension(path)),
@@ -272,6 +286,9 @@ internal sealed class Modules : IDisposable
         return list;
     }
 
+    [GeneratedRegex(@"^(\d*\.?\d+)\s*(m|min|minutes?|h|hrs?|hours?)?$")] private static partial Regex Duration();
+    [GeneratedRegex(@"^\s*#\s*@jump\.(title|subtitle|mode|arg[1-9])\s+(.+)$")] private static partial Regex Header();
+
     internal static async Task<string> Drain(StreamReader stream)
     {
         var result = new StringBuilder();
@@ -282,7 +299,7 @@ internal sealed class Modules : IDisposable
         return result.ToString();
     }
 
-    internal ProcessStartInfo? PrepareScript(Script script, Func<string, string> prompt, Func<string, bool> confirm)
+    internal ProcessStartInfo? PrepareScript(Script script, Func<string, string?> prompt, Func<string, bool> confirm)
     {
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
@@ -296,23 +313,31 @@ internal sealed class Modules : IDisposable
         info.Environment.Clear();
         foreach (var name in new[] { "PATH", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramData", "PSModulePath" })
             if (Environment.GetEnvironmentVariable(name) is string value) info.Environment[name] = value;
-        foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-File", script.File }) info.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoProfile", "-NonInteractive" }) info.ArgumentList.Add(arg);
+        // A new Windows install blocks every script. Allow local files for this run only, and keep any policy the user chose.
+        // Group Policy still wins, and unsigned downloads stay blocked.
+        if (!PolicyChosen()) { info.ArgumentList.Add("-ExecutionPolicy"); info.ArgumentList.Add("RemoteSigned"); }
+        info.ArgumentList.Add("-File");
+        info.ArgumentList.Add(script.File);
         foreach (var label in script.Labels)
         {
-            string value = prompt(label);
-            if (value.Length == 0 && !label.StartsWith('?')) return null;
+            string? value = prompt(label);
+            if (value == null || value.Length == 0 && !label.StartsWith('?')) return null;
             info.ArgumentList.Add(value);
         }
         return confirm(script.File) ? info : null;
     }
+
+    private static bool PolicyChosen() => new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" }.Any(root =>
+        Registry.GetValue(root + @"\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell", "ExecutionPolicy", null) is string);
 
     private async void RunScript(Script script)
     {
         try
         {
             var info = PrepareScript(script,
-                label => Microsoft.VisualBasic.Interaction.InputBox(label.TrimStart('?') + (label.StartsWith('?') ? " (optional)" : ""), script.Title),
-                file => MessageBox.Show($"Run this PowerShell script?\n\n{file}", "Jump", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+                label => Prompt.Ask(label.TrimStart('?') + (label.StartsWith('?') ? " (optional)" : ""), script.Title),
+                file => Dialog.Ask($"Run this PowerShell script?\n\n{file}"));
             if (info == null) return;
             if (!TrustedLocation(script.File)) throw new IOException("Linked scripts are not allowed.");
             using var process = Process.Start(info) ?? throw new IOException("Unable to launch PowerShell.");
@@ -324,9 +349,9 @@ internal sealed class Modules : IDisposable
             catch (OperationCanceledException) { process.Kill(entireProcessTree: true); throw new TimeoutException("Script stopped after two minutes."); }
             var output = (await stdout + "\n" + await stderr).Trim();
             if (process.ExitCode != 0 || !script.Silent)
-                MessageBox.Show(output.Length == 0 ? $"Exit code {process.ExitCode}" : output, script.Title);
+                Dialog.Show(output.Length == 0 ? $"Exit code {process.ExitCode}" : output, script.Title);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Jump scripts"); }
+        catch (Exception ex) { Dialog.Show(ex.Message, "Jump scripts"); }
     }
 
     public void Dispose()
