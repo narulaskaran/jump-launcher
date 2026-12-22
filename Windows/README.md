@@ -45,7 +45,7 @@ Jump targets less than 40 MB of private memory while closed. Keep it there:
 - Keep input hooks on their own thread. Work there delays input for the whole desktop.
 - Release rows and icons after the panel closes.
 
-Errors are recorded in `%LOCALAPPDATA%\Jump\jump.log`. Windows does not deliver
+Errors, exits and runs that ended unexpectedly are recorded in `%LOCALAPPDATA%\Jump\jump.log`. Windows does not deliver
 Win+Space to Jump while an app running as administrator has focus.
 
 [Support matrix](../Conformance/SUPPORT.md) · [Build and test](../CONTRIBUTING.md)

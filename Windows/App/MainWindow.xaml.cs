@@ -149,7 +149,13 @@ public partial class MainWindow : Window
         if (q.Length == 0) { foreach (var row in appRows) yield return row; yield break; }
         var commands = modules.Search(q).Concat(new[] { new Item("Jump Settings", "Ctrl + ,", "\uE713", () => Open(null), Stay: true) })
             .Concat(Settings().Where(x => x.Title is "Quit Jump" or "Restart Jump" or "Reload applications"))
-            .Where(x => x.Title is not ("Jump Settings" or "Quit Jump" or "Restart Jump" or "Reload applications") || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            .Where(x => x.Title switch
+            {
+                // Short or partial matches must not put an action that closes Jump under Enter.
+                "Quit Jump" or "Restart Jump" => q.Length > 2 && x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase),
+                "Jump Settings" or "Reload applications" => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase),
+                _ => true
+            }).ToList();
         bool PreferApp(Item a) => a.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) && !q.Equals("settings", StringComparison.OrdinalIgnoreCase);
         foreach (var row in appRows.Where(PreferApp)) yield return row;
         foreach (var row in commands) yield return row;

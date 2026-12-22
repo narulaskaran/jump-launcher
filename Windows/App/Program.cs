@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Jump;
 
@@ -12,6 +13,7 @@ internal static class Program
     internal static readonly string Data = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump");
     internal static bool Restart;
+    static string exit = "Quit requested";
 
     [STAThread]
     public static int Main(string[] args)
@@ -32,13 +34,35 @@ internal static class Program
         // A small, briefly visible panel does not justify a resident Direct3D device and driver heap.
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.SessionEnding += (_, e) => exit = "Windows " + e.ReasonSessionEnding;
         app.DispatcherUnhandledException += (_, e) => { Log("ui", e.Exception); e.Handled = true; };
+        // A leftover file means the last run was ended from outside or crashed. Its time is the last known sign of life.
+        var running = Path.Combine(Data, "running");
+        Track(() =>
+        {
+            if (File.Exists(running)) Log("start", $"Previous run ended without exiting. {File.ReadAllText(running)}, last seen {File.GetLastWriteTime(running):s}.");
+            Directory.CreateDirectory(Data);
+            File.WriteAllText(running, $"Process {Environment.ProcessId}, started {DateTime.Now:s}");
+        });
+        // Stay on this thread. A pool timer leaves an expired worker's handles behind on every idle tick.
+        var alive = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        alive.Tick += (_, _) => Track(() => File.SetLastWriteTimeUtc(running, DateTime.UtcNow));
+        alive.Start();
         var window = new MainWindow(true);
         app.MainWindow = window;
         var listener = ThreadPool.RegisterWaitForSingleObject(gate, (_, _) => window.Dispatcher.InvokeAsync(window.Toggle), null, -1, false);
         if (!args.Contains("--background")) window.Toggle();
         app.Run();
         listener.Unregister(null);
+        alive.Stop();
+        Track(() => File.Delete(running));
+        Log("exit", Restart ? "Restart requested" : exit);
+    }
+
+    static void Track(Action action)
+    {
+        try { action(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     internal static void Log(string area, object? detail)

@@ -118,6 +118,8 @@ internal static class Program
         Check("core.reloadApplications", settings.Contains("Reload applications"));
         Check("core.restart", settings.Contains("Restart Jump"));
         Check("core.quit", settings.Contains("Quit Jump"));
+        Require(new[] { "it", "ui", "qu", "jump", "art" }.All(q => !window.Search(q).Any(x => x.Title is "Quit Jump" or "Restart Jump")), "partial matches never offer to close Jump");
+        Require(window.Search("quit").Any(x => x.Title == "Quit Jump") && window.Search("restart").Any(x => x.Title == "Restart Jump"), "deliberate queries still work");
         var calc = window.Search("1250*4").ToArray();
         Check("calculator.module", calc.Length == 2 && !window.Search("1/0").Any());
         Check("calculator.copyFormatted", calc[0].Title == "5,000" && calc[0].Detail == "Copy result");
