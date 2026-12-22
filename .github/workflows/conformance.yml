@@ -15,6 +15,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install jsonschema==4.25.1
       - run: ./Conformance/linux.sh
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run -c Release --project Windows/Tests
   swift:
     runs-on: macos-26
     steps:
@@ -23,3 +27,13 @@ jobs:
       # Measure the existing 50 ms budget in isolation against optimized code.
       - run: swift test -c release --filter messageMatcherRanksTwoThousandChatsQuickly -Xswiftc -warnings-as-errors
       - run: swift build -c release -Xswiftc -warnings-as-errors
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run -c Release --project Windows/Tests
+      - run: dotnet build -c Release -warnaserror Windows/App
+      - run: dotnet run -c Release --project Windows/NativeTests

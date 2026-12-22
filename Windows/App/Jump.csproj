@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Jump</AssemblyName>
+    <ApplicationIcon>Jump.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="Jump.NativeTests" />
+    <ProjectReference Include="../Core/Jump.Core.csproj" />
+    <Resource Include="../../assets/jump-icon.png" Link="Jump.png" />
+  </ItemGroup>
+</Project>

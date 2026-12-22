@@ -518,3 +518,6 @@ Module `darkMode`, enabled by default, one typed-query-only root row. `Return`
 reads and inverts `dark mode` of System Events' `appearance preferences` with
 native Apple events. No I/O on start. Automation access is requested on first
 use, with the palette held open while the system prompt is up.
+## Windows implementation
+
+The [Windows launcher](Windows/README.md) uses WPF with Acrylic or Minimal presentation, Windows Shell app identities, DPAPI for opt-in history and PowerShell scripts. Win+Space toggles the panel and Ctrl+K opens application actions. The [capability matrix](Conformance/SUPPORT.md) records platform differences and shared behavioral coverage.

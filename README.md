@@ -72,3 +72,6 @@ See [AGENTS.md](AGENTS.md) for the codebase layout, engineering invariants, QA c
 ## Platform support
 
 See the [support matrix](Conformance/SUPPORT.md) and [contributor checks](CONTRIBUTING.md).
+## Windows
+
+See [Jump for Windows](Windows/README.md) for setup, keyboard shortcuts and Windows-specific behavior.
