@@ -6,6 +6,29 @@ on:
 permissions:
   contents: read
 jobs:
+  # macOS runners are scarce, so request one only when its inputs change.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.diff.outputs.swift }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          # A pull request is checked out as a merge commit whose first parent is the base branch.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          # Keep in step with everything the Swift build and tests read.
+          # Any error, such as a missing base after a force push, runs the tests.
+          if git diff --quiet "$BASE" HEAD -- Package.swift Package.resolved Sources Tests Resources \
+            Conformance/cases.json .github/workflows/conformance.yml; then
+            swift=false
+          else
+            swift=true
+          fi
+          echo "swift=$swift" | tee -a "$GITHUB_OUTPUT"
   contract:
     runs-on: ubuntu-latest
     steps:
@@ -20,6 +43,8 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet run -c Release --project Windows/Tests
   swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
