@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Jump;
 
@@ -43,14 +44,17 @@ internal static class Program
             Directory.CreateDirectory(Data);
             File.WriteAllText(running, $"Process {Environment.ProcessId}, started {DateTime.Now:s}");
         });
-        using var alive = new Timer(_ => Track(() => File.SetLastWriteTimeUtc(running, DateTime.UtcNow)), null, 60000, 60000);
+        // Stay on this thread. A pool timer leaves an expired worker's handles behind on every idle tick.
+        var alive = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        alive.Tick += (_, _) => Track(() => File.SetLastWriteTimeUtc(running, DateTime.UtcNow));
+        alive.Start();
         var window = new MainWindow(true);
         app.MainWindow = window;
         var listener = ThreadPool.RegisterWaitForSingleObject(gate, (_, _) => window.Dispatcher.InvokeAsync(window.Toggle), null, -1, false);
         if (!args.Contains("--background")) window.Toggle();
         app.Run();
         listener.Unregister(null);
-        alive.Change(Timeout.Infinite, Timeout.Infinite);
+        alive.Stop();
         Track(() => File.Delete(running));
         Log("exit", Restart ? "Restart requested" : exit);
     }
