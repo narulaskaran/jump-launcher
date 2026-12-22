@@ -31,7 +31,14 @@ try {
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Jump.lnk'))
         $link.TargetPath = $exe; $link.Arguments = '--background'; $link.WorkingDirectory = $target; $link.Save()
     }
-    Start-Process $exe -ArgumentList '--background' -WorkingDirectory $target
+    # Let Explorer start it, so closing the terminal or tool that ran this script cannot take Jump with it.
+    $start = Join-Path ([IO.Path]::GetTempPath()) 'Start Jump.lnk'
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($start)
+    $link.TargetPath = $exe; $link.Arguments = '--background'; $link.WorkingDirectory = $target; $link.Save()
+    explorer.exe $start
+    for ($i = 0; $i -lt 50 -and !(Get-Process Jump -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }
+    Remove-Item $start -ErrorAction SilentlyContinue
+    if (!(Get-Process Jump -ErrorAction SilentlyContinue)) { throw 'Installed, but Jump did not start.' }
     "Installed Jump to $target. Press Win+Space to open it."
 }
 finally { if (Test-Path $stage) { Remove-Item $stage -Recurse -Force } }

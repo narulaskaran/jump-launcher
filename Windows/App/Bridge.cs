@@ -31,7 +31,7 @@ internal static class Bridge
     static nint keyboard, mouse;
     static bool space, click;
     static long spaceSeen;
-    static uint seen;
+    static uint renewed;
     static Action? toggle;
     static bool Down(int k) => GetAsyncKeyState(k) < 0;
     static void Key(byte k, int f) => keybd_event(k, 0, f, Marker);
@@ -42,7 +42,6 @@ internal static class Bridge
     {
         if (n >= 0)
         {
-            seen = (uint)Environment.TickCount;
             int k = Marshal.ReadInt32(l); bool up = (Marshal.ReadInt32(l, 8) & 128) != 0;
             if (Marshal.ReadIntPtr(l, 16) == Marker) return CallNextHookEx(0, n, w, l);
             // Mask the Windows key release so a solo tap does not open Start. The marker prevents recursion.
@@ -63,7 +62,6 @@ internal static class Bridge
     {
         if (n >= 0)
         {
-            seen = (uint)Environment.TickCount;
             if (w == 514 && click) { click = false; toggle?.Invoke(); return 1; }
             if (w == 513)
             {
@@ -89,7 +87,6 @@ internal static class Bridge
         var mod = GetModuleHandle(null);
         keyboard = SetWindowsHookEx(13, keyboardHook, mod, 0);
         mouse = SetWindowsHookEx(14, mouseHook, mod, 0);
-        seen = (uint)Environment.TickCount;
         return keyboard != 0 && mouse != 0;
     }
 
@@ -106,10 +103,12 @@ internal static class Bridge
             SetTimer(0, 0, 15000, 0);
             while (GetMessage(out var message, 0, 0, 0) > 0)
             {
-                // Windows removes a slow hook without notice. Newer input than the hooks have seen means it is gone.
+                // Windows can remove either hook without notice, and one still working hides that the other is gone.
+                // Renew both whenever there was input since the last check, but never halfway through a handled press.
                 var last = new LastInput { Size = 8 };
-                if (message.Id == 0x113 && GetLastInputInfo(ref last) && (int)(last.Time - seen) > 2000 && !Install())
-                    Program.Log("hooks", "Could not restore shortcuts. Retrying.");
+                if (message.Id != 0x113 || space || click || !GetLastInputInfo(ref last) || last.Time == renewed) continue;
+                renewed = last.Time;
+                if (!Install()) { renewed = 0; Program.Log("hooks", "Could not restore shortcuts. Retrying."); }
             }
         }, 256 * 1024)
         { IsBackground = true, Name = "Jump input", Priority = ThreadPriority.Highest }.Start();
