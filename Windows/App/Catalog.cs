@@ -13,11 +13,15 @@ internal static class Indexer
 {
     internal const int Side = 64, IconBytes = Side * Side * 4, Magic = 0x314A584A;
 
+    [DllImport("user32.dll")] static extern nint SetThreadDpiAwarenessContext(nint context);
+
     internal static int Run(string output)
     {
         int code = 1;
         var thread = new Thread(() =>
         {
+            // Windows keeps a separate icon cache for DPI-aware threads that can hold stale placeholders.
+            SetThreadDpiAwarenessContext(-1);
             try { Write(output, Discover().Select(a => (a.Title, a.Id, a.Target, IconFor(@"shell:AppsFolder\" + a.Id) ?? IconFor(a.Target)))); code = 0; }
             catch (Exception e) { Program.Log("index", e); }
         });
