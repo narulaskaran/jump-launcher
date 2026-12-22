@@ -46,11 +46,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-26
+    env:
+      TIMED: messageMatcherRanksTwoThousandChatsQuickly|fuzzyRanksFiveHundredItemsWithinFiveMilliseconds
     steps:
       - uses: actions/checkout@v4
-      - run: swift test --skip messageMatcherRanksTwoThousandChatsQuickly -Xswiftc -warnings-as-errors
-      # Measure the existing 50 ms budget in isolation against optimized code.
-      - run: swift test -c release --filter messageMatcherRanksTwoThousandChatsQuickly -Xswiftc -warnings-as-errors
+      - run: swift test --skip "$TIMED" -Xswiftc -warnings-as-errors
+      # Measure the existing 50 ms and 5 ms budgets one at a time against optimized code.
+      - run: swift test -c release --no-parallel --filter "$TIMED" -Xswiftc -warnings-as-errors
       - run: swift build -c release -Xswiftc -warnings-as-errors
   windows:
     runs-on: windows-latest
