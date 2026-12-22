@@ -2,6 +2,9 @@
   "matching": [
     {"query": "naïve", "title": "Naive", "score": 1000, "id": "diacritics"},
     {"query": "東京", "title": "東京", "score": 1000, "id": "unicode"},
+    {"query": "saf", "title": "Safari", "score": 914, "id": "prefix"},
+    {"query": "chrome", "title": "Google Chrome", "score": 801, "id": "boundary"},
+    {"query": "gc", "title": "Google Chrome", "score": 458, "id": "gapped"},
     {"query": "zzz", "title": "Safari", "score": null, "id": "miss"},
     {"query": "", "title": "Safari", "score": null, "id": "empty"}
   ],

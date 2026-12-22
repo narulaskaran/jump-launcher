@@ -48,7 +48,7 @@ the official Swift 6.2 container using a read-only checkout. The package copies
 the production matcher, frecency scorer, math engine and supporting models,
 plus the same ConformanceTests.swift and JSON used on macOS. No host Swift
 installation is needed. Linux tests portable behavior only. Full app tests and
-platform integrations still require macOS. No Windows parity has been verified.
+platform integrations still require macOS. Windows command tests require Windows.
 
 For shared behavior, set the manifest's `fixture` to the JSON suite name.
 Register its required case IDs in `FIXTURES` and its Swift test in `SWIFT`.
@@ -56,17 +56,18 @@ Use unique stable IDs for positive, boundary and rejection cases. Keep every
 case in the shared loop. The matrix distinguishes shared behavior, native
 tests (which may cover only part of an integration), and static wiring checks.
 
-## First Windows implementation
+## Windows conformance
 
-Windows has no port or passing native test job. The validator rejects Windows
-implementation claims until the following integration ships in the same PR.
+Use .NET 10. Run the production matcher, ranking and calculator against the
+same fixtures on Linux or Windows with `dotnet run -c Release --project Windows/Tests`.
+On Windows, also run `dotnet run -c Release --project Windows/NativeTests`.
+This builds the WPF app and checks commands with synthetic entries, isolated
+scripts and a DPAPI round trip. Destructive actions are never invoked.
+Test coverage of a command may stop at its availability or confirmation UI.
+Use desktop QA for OS effects, process control, clipboard capture and hotkeys.
 
-- Extract IDs from the actual Windows registry, including actions and screens.
-  Validate the union of both inventories and independent behavior IDs. Require
-  each platform's implemented IDs to match its own inventory and native tests.
-  Allow macOS unsupported reasons for Windows-only features. Keep iMessage
-  macOS-only because it depends on Messages and Apple events.
-- Add a required Windows runner to the PR workflow. Build the real app and run
-  its native tests against the same JSON file directly. Fail on missing,
-  skipped or empty suites, unconsumed supported cases and missing test IDs.
-  Add negative tests for drift in both directions before lifting the guard.
+Add a literal `Check("module.capability", assertion)` in the native test runner
+for each Windows behavior. Register literal Item titles in `WINDOWS_COMMANDS`.
+Review dynamic titles and integrations manually, as the scanner only recognizes
+literal item registrations. Add shared fixture cases to both consumers. Both
+platforms must declare every discovered ID. Unsupported features need a reason.

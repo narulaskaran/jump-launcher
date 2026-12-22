@@ -19,3 +19,6 @@ design/
 *.cer
 
 __pycache__/
+
+Windows/**/bin/
+Windows/**/obj/

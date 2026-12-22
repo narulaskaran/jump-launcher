@@ -86,3 +86,7 @@ footprint -p "$(pgrep -f '/Applications/Jump.app/Contents/MacOS/Jump' | head -1)
 ## Doc Hygiene
 - Keep this file's Project Structure section up to date when adding modules or top-level files.
 - Keep [SPEC.md](SPEC.md) aligned whenever architecture or module contracts change.
+## Windows
+
+- `Windows/App` contains the .NET 10 WPF launcher, input handling, out-of-process Shell catalog and Windows modules. Read the footprint rules in [Windows setup](Windows/README.md) before changing rendering, indexing or hooks.
+- `Windows/Core` contains portable matching, ranking and calculator code. Run `Windows/Tests` for shared fixtures and `Windows/NativeTests` for WPF checks with synthetic data. See [Windows setup](Windows/README.md).
