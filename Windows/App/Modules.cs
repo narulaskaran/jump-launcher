@@ -52,9 +52,9 @@ internal sealed partial class Modules : IDisposable
 
         if (Matches("caffeine keep awake") || parts[0] is "caffeine" or "awake")
         {
-            var status = awake ? until is DateTime end ? $"On until {end:g}" : "On indefinitely" : "Off";
+            var status = awake ? until is DateTime end ? end.Date == DateTime.Today ? $"On until {end:t}" : $"On until {end:g}" : "On indefinitely" : "Off";
             if (arg == "" || q == "keep awake")
-                yield return new(awake ? "Turn off Caffeine" : "Turn on Caffeine", status + "  ·  Try caffeine 30m or caffeine 2h", "\uE706", () => SetAwake(!awake));
+                yield return new(awake ? "Turn off Caffeine" : "Turn on Caffeine", awake ? status : status + "  ·  Try caffeine 30m or caffeine 2h", "\uE706", () => SetAwake(!awake));
             else if (arg is "off" or "stop") yield return new("Turn off Caffeine", status, "\uE706", () => SetAwake(false));
             else if (arg is "on" or "forever" or "indefinite" or "inf" or "∞")
                 yield return new("Keep awake indefinitely", status, "\uE706", () => SetAwake(true));
