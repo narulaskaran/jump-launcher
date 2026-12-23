@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Jump.Core;
 
@@ -30,11 +31,11 @@ internal sealed class Apps
         Reload();
     }
 
-    internal Apps(Action refresh, params (string Title, string Id, string? Target)[] fixtures)
+    internal Apps(Action refresh, params (string Title, string Id, string? Target, bool Admin)[] fixtures)
     {
         this.refresh = refresh;
         usage = [];
-        entries = fixtures.Select(f => new Entry(f.Title, f.Id, f.Target)).ToArray();
+        entries = fixtures.Select(f => new Entry(f.Title, f.Id, f.Target, f.Admin)).ToArray();
     }
 
     public bool Indexing => catalog?.Busy == true;
@@ -81,22 +82,48 @@ internal sealed class Apps
         try
         {
             Start("explorer.exe", app.Path);
-            var now = DateTimeOffset.UtcNow;
-            usage[app.Id] = new Usage(Rank(app.Id, now) + 1, now);
-            var snapshot = JsonSerializer.Serialize(usage);
-            save = save.ContinueWith(_ =>
-            {
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(history)!);
-                    File.WriteAllText(history + ".tmp", snapshot);
-                    File.Move(history + ".tmp", history, true);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                { Trace.TraceWarning("Jump usage: {0}", e.Message); }
-            }, TaskScheduler.Default);
+            Record(app);
         }
         catch (Exception e) { Report(e.Message); }
+    }
+
+    // Raised once Windows has started an app as administrator.
+    public event Action? Elevated;
+
+    // The panel stays open until the prompt is answered. Without a foreground owner Windows can leave it in the taskbar.
+    private async void Elevate(Entry app)
+    {
+        try
+        {
+            var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            info.ArgumentList.Add("--elevate");
+            info.ArgumentList.Add(app.Path);
+            info.ArgumentList.Add(new WindowInteropHelper(Application.Current.MainWindow).Handle.ToString());
+            using var child = Process.Start(info)!;
+            await child.WaitForExitAsync();
+            if (child.ExitCode != 0) return;
+            Elevated?.Invoke();
+            Record(app);
+        }
+        catch (Exception e) { Report(e.Message); }
+    }
+
+    private void Record(Entry app)
+    {
+        var now = DateTimeOffset.UtcNow;
+        usage[app.Id] = new Usage(Rank(app.Id, now) + 1, now);
+        var snapshot = JsonSerializer.Serialize(usage);
+        save = save.ContinueWith(_ =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(history)!);
+                File.WriteAllText(history + ".tmp", snapshot);
+                File.Move(history + ".tmp", history, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            { Trace.TraceWarning("Jump usage: {0}", e.Message); }
+        }, TaskScheduler.Default);
     }
 
     private static void Start(string program, params string[] args)
@@ -106,11 +133,14 @@ internal sealed class Apps
         Process.Start(info)?.Dispose();
     }
 
+    public Item? AdminAction(Item item) => Actions(item).FirstOrDefault(x => x.Title == "Run as administrator");
+
     public IEnumerable<Item> Actions(Item item)
     {
         var app = entries.FirstOrDefault(x => x.Path == item.Path);
         if (app == null) yield break;
         yield return new("Open", app.Title, "\uE8A7", () => Open(app));
+        if (app.Admin) yield return new("Run as administrator", "Ctrl + Shift + Enter", "\uE7EF", () => Elevate(app), Stay: true);
         if (app.Target != null)
             yield return new("Reveal in File Explorer", app.Title, "\uE8DA", () =>
                 Start("explorer.exe", "/select,", app.Target));

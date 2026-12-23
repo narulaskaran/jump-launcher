@@ -42,7 +42,8 @@ public partial class MainWindow : Window
         image.BeginInit(); image.UriSource = new Uri("pack://application:,,,/Jump;component/Jump.png"); image.DecodePixelWidth = 108; image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; image.EndInit(); image.Freeze();
         logo.Source = image;
         modules = new Modules(Refresh, preview);
-        apps = preview ? new Apps(Refresh, Array.Empty<(string Title, string Id, string? Target)>()) : new Apps(Refresh);
+        apps = preview ? new Apps(Refresh, Array.Empty<(string Title, string Id, string? Target, bool Admin)>()) : new Apps(Refresh);
+        apps.Elevated += () => { if (IsVisible) Hide(); };
         query.TextChanged += (_, _) => Update();
         results.SelectionChanged += (_, _) => Hints();
         results.PreviewMouseLeftButtonUp += (_, e) =>
@@ -208,6 +209,10 @@ public partial class MainWindow : Window
                 else Hide(); break;
             case Key.K when Keyboard.Modifiers == ModifierKeys.Control && item?.Path != null: Open(item); break;
             case Key.OemComma when Keyboard.Modifiers == ModifierKeys.Control: Open(null); break;
+            case Key.Enter when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && (item?.Path != null || target != null):
+                // Never fall back to a normal launch when the app cannot be elevated.
+                if (apps.AdminAction(target ?? item!) is Item admin) Run(admin);
+                break;
             case Key.Enter: if (item != null) Run(item); break;
             case Key.Down:
             case Key.Up:

@@ -92,6 +92,7 @@ def validate_cases(data, cases):
 
 WINDOWS_COMMANDS = {
     'Open': 'apps.open', 'Reveal in File Explorer': 'apps.reveal', 'Copy Path': 'apps.copyPath',
+    'Run as administrator': 'apps.runAsAdministrator',
     'Quit': 'apps.quit', 'Restart': 'apps.restart', 'Force Quit\u2026': 'apps.forceQuit',
     'Appearance': 'core.module', 'Jump Settings': 'core.settings',
     'Reload applications': 'core.reloadApplications', 'Restart Jump': 'core.restart',

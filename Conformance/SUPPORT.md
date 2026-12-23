@@ -15,6 +15,7 @@ Swift and C# consume shared fixtures. Windows command tests check availability a
 | apps.quit | Wiring only | `wiring/apps.quit` | `commands/apps.quit` |
 | apps.restart | Wiring only | `wiring/apps.restart` | `commands/apps.restart` |
 | apps.reveal | Wiring only | `wiring/apps.reveal` | `commands/apps.reveal` |
+| apps.runAsAdministrator | Native test | Unsupported — macOS apps request privileges themselves instead of being launched elevated. | `commands/apps.runAsAdministrator` |
 | caffeine.configure | Wiring only | `wiring/caffeine.configure` | `commands/caffeine.configure` |
 | caffeine.indefinite | Wiring only | `wiring/caffeine.indefinite` | `commands/caffeine.indefinite` |
 | caffeine.module | Wiring only | `wiring/caffeine.module` | `commands/caffeine.module` |

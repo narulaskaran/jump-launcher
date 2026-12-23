@@ -22,12 +22,12 @@ internal static class Program
         Require(catalog.Load() == null, "a missing index is empty");
         var icon = new byte[Indexer.IconBytes];
         icon[0] = icon[3] = 255;
-        Indexer.Write(file, [("Plain", "plain", null, null), ("Décor", "decor", @"C:\Apps\Decor.exe", icon)]);
+        Indexer.Write(file, [("Plain", "plain", null, false, null), ("Décor", "decor", @"C:\Apps\Decor.exe", true, icon)]);
         var entries = catalog.Load()!;
-        Require(entries.Length == 2 && entries[0] is { Target: null, Icon: -1 } && entries[1] is { Title: "Décor", Target: @"C:\Apps\Decor.exe" }, "index round trip");
+        Require(entries.Length == 2 && entries[0] is { Target: null, Admin: false, Icon: -1 } && entries[1] is { Title: "Décor", Target: @"C:\Apps\Decor.exe", Admin: true }, "index round trip");
         Require(catalog.Icon(entries[0].Icon) == null && catalog.Icon(entries[1].Icon) is { Width: 64 }, "icons load on demand");
         Require(ReferenceEquals(catalog.Icon(entries[1].Icon), catalog.Icon(entries[1].Icon)), "visible icons are shared");
-        Indexer.Write(Path.Combine(directory, "short"), [("A", "a", null, icon)]);
+        Indexer.Write(Path.Combine(directory, "short"), [("A", "a", null, false, icon)]);
         var damaged = new Catalog(Directory.CreateDirectory(Path.Combine(directory, "damaged")).FullName);
         File.WriteAllBytes(Path.Combine(directory, "damaged", "apps.index"), File.ReadAllBytes(Path.Combine(directory, "short"))[..^9]);
         Require(damaged.Load() == null, "a truncated index is rejected");
@@ -48,13 +48,17 @@ internal static class Program
     static void Main()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        var apps = new Apps(() => {}, ("Jump Fixture", "fixture", @"C:\Apps\JumpFixture.exe"),
-            ("Windows Shell", "shell", Path.Combine(Environment.SystemDirectory, "cmd.exe")));
+        var apps = new Apps(() => {}, ("Jump Fixture", "fixture", @"C:\Apps\JumpFixture.exe", false),
+            ("Windows Shell", "shell", Path.Combine(Environment.SystemDirectory, "cmd.exe"), true));
         var fixture = apps.Search("jfi").Single();
         Check("apps.module", fixture.Title == "Jump Fixture" && !apps.Search("not here").Any());
         var actions = apps.Actions(fixture).Select(x => x.Title).ToArray();
         var restricted = apps.Actions(apps.Search("shell").Single()).Select(x => x.Title).ToArray();
         Check("apps.open", actions.First() == "Open");
+        Check("apps.runAsAdministrator", restricted[1] == "Run as administrator" && !actions.Contains("Run as administrator")
+            && apps.AdminAction(apps.Search("shell").Single()) is { Stay: true } && apps.AdminAction(fixture) == null);
+        Require(Indexer.CanElevate(@"C:\Apps\A.EXE", 0) && Indexer.CanElevate(@"C:\Windows\a.msc", 0) && Indexer.CanElevate(null, 2), "desktop apps can be elevated");
+        Require(!Indexer.CanElevate(null, 0) && !Indexer.CanElevate(null, 1) && !Indexer.CanElevate(@"C:\Docs\a.html", 0), "Store apps and documents cannot be elevated");
         Check("apps.copyPath", actions.Contains("Copy Path"));
         Check("apps.reveal", actions.Contains("Reveal in File Explorer"));
         Check("apps.quit", actions.Contains("Quit") && !restricted.Contains("Quit"));

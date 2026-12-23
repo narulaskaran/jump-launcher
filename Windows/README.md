@@ -45,11 +45,14 @@ Do not run PaletteBridge alongside Jump. The original PowerToys shortcut stays a
 | Up / Down | Move selection |
 | Tab or Right at end | Accept completion |
 | Enter | Run selection or copy calculator result |
+| Ctrl+Shift+Enter | Run selected app as administrator |
 | Ctrl+K | Selected app actions |
 | Ctrl+, | Settings and appearance |
 | Esc | Go back or dismiss |
 
 Try `notepad`, `1250*4`, `caffeine 30m`, `caffeine off`, `dark mode` or `light mode`.
+Run as administrator is also in Ctrl+K. Windows asks for approval each time. Store
+apps such as Calculator do not support it.
 The application index refreshes in the background when Jump opens and the last
 scan is over ten minutes old. Settings can refresh it immediately. Launch frequency and recency stay on this device.
 
