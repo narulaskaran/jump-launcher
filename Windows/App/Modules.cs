@@ -27,6 +27,7 @@ internal sealed partial class Modules : IDisposable
     private HwndSource? listener;
     private bool awake;
     private DateTime? until;
+    private Tray? tray;
     private string? clipboardError;
     private readonly List<(string File, string Preview, bool Image)> history = [];
 
@@ -52,19 +53,14 @@ internal sealed partial class Modules : IDisposable
 
         if (Matches("caffeine keep awake") || parts[0] is "caffeine" or "awake")
         {
-            var status = awake ? until is DateTime end ? end.Date == DateTime.Today ? $"On until {end:t}" : $"On until {end:g}" : "On indefinitely" : "Off";
+            var status = AwakeStatus;
             if (arg == "" || q == "keep awake")
-                yield return new(awake ? "Turn off Caffeine" : "Turn on Caffeine", awake ? status : status + "  ·  Try caffeine 30m or caffeine 2h", "\uE706", () => SetAwake(!awake));
+                yield return new(awake ? "Turn off Caffeine" : "Turn on Caffeine", status + "  ·  Tab to set a duration", "\uE706", () => SetAwake(!awake),
+                    Options: new("Caffeine", "Try 45m or 1h 30m", "Enter a time from 1m to 168h, such as 45m, 1.5h or 1h 30m.", Durations));
             else if (arg is "off" or "stop") yield return new("Turn off Caffeine", status, "\uE706", () => SetAwake(false));
             else if (arg is "on" or "forever" or "indefinite" or "inf" or "∞")
                 yield return new("Keep awake indefinitely", status, "\uE706", () => SetAwake(true));
-            else
-            {
-                var m = Duration().Match(arg);
-                if (double.TryParse(m.Groups[1].Value, CultureInfo.InvariantCulture, out var n) &&
-                    (n /= m.Groups[2].Value.StartsWith('m') ? 60 : 1) is >= (1d / 3600) and <= 168)
-                    yield return new($"Keep awake for {n * 60:0.##} minutes", status, "\uE706", () => SetAwake(true, TimeSpan.FromHours(n)));
-            }
+            else if (Timed(arg) is Item timed) yield return timed;
         }
         if (Matches("dark mode")) yield return new("Dark mode", "Windows and apps", "\uE708", () => Theme(false));
         if (Matches("light mode")) yield return new("Light mode", "Windows and apps", "\uE706", () => Theme(true));
@@ -99,6 +95,30 @@ internal sealed partial class Modules : IDisposable
                 yield return new(script.Title, script.Detail, "\uE756", () => RunScript(script));
     }
 
+    // A bare number means hours, as on macOS.
+    private Item? Timed(string text)
+    {
+        var m = Duration().Match(text);
+        double Part(string name) => double.TryParse(m.Groups[name].Value, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        var minutes = Math.Round(Part("h") * 60 + Part("m"));
+        if (minutes is < 1 or > 168 * 60) return null;
+        string Count(double value, string unit) => value == 0 ? "" : $" {value} {unit}{(value == 1 ? "" : "s")}";
+        return new($"Keep awake for{Count(Math.Floor(minutes / 60), "hour")}{Count(minutes % 60, "minute")}",
+            "Until " + Clock(DateTime.Now.AddMinutes(minutes)), "\uE706", () => SetAwake(true, TimeSpan.FromMinutes(minutes)));
+    }
+
+    // Rows behind Tab on the Caffeine command. Typing a time replaces the presets.
+    private IEnumerable<Item> Durations(string query)
+    {
+        var q = query.Trim().ToLowerInvariant();
+        if (Timed(q) is Item typed) return [typed];
+        if (q.Any(char.IsDigit)) return [];
+        List<Item> rows = [.. new[] { "30m", "1h", "2h", "4h" }.Select(x => Timed(x)!),
+            new Item("Keep awake indefinitely", "Until you turn it off", "\uE706", () => SetAwake(true))];
+        if (awake) rows.Add(new Item("Turn off Caffeine", AwakeStatus, "\uE706", () => SetAwake(false)));
+        return rows.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
+    }
+
     [DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint flags);
     private void SetAwake(bool on, TimeSpan? duration = null)
     {
@@ -107,7 +127,19 @@ internal sealed partial class Modules : IDisposable
         awake = on;
         until = duration is TimeSpan span ? DateTime.Now.Add(span) : null;
         if (duration.HasValue) { expiry.Interval = duration.Value; expiry.Start(); }
+        if (!on) { tray?.Dispose(); tray = null; }
+        else if (!preview) (tray ??= new Tray(TrayMenu)).Show("Caffeine  ·  " + AwakeStatus);
         refresh();
+    }
+
+    private static string Clock(DateTime time) => time.ToString(time.Date == DateTime.Today ? "t" : "g");
+    private string AwakeStatus => !awake ? "Off" : until is DateTime end ? "On until " + Clock(end) : "On indefinitely";
+
+    internal IEnumerable<(string Title, Action? Run)> TrayMenu()
+    {
+        yield return ("Caffeine  ·  " + AwakeStatus, null);
+        if (until is DateTime end) yield return ("Extend 30 minutes", () => SetAwake(true, end - DateTime.Now + TimeSpan.FromMinutes(30)));
+        yield return ("Turn off", () => SetAwake(false));
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -286,7 +318,7 @@ internal sealed partial class Modules : IDisposable
         return list;
     }
 
-    [GeneratedRegex(@"^(\d*\.?\d+)\s*(m|min|minutes?|h|hrs?|hours?)?$")] private static partial Regex Duration();
+    [GeneratedRegex(@"^(?:(?<h>\d*\.?\d+)|(?:(?<h>\d*\.?\d+)\s*(?:h|hrs?|hours?))?\s*(?:(?<m>\d*\.?\d+)\s*(?:m|mins?|minutes?))?)$")] private static partial Regex Duration();
     [GeneratedRegex(@"^\s*#\s*@jump\.(title|subtitle|mode|arg[1-9])\s+(.+)$")] private static partial Regex Header();
 
     internal static async Task<string> Drain(StreamReader stream)
@@ -358,6 +390,7 @@ internal sealed partial class Modules : IDisposable
     {
         expiry.Stop();
         if (awake) SetThreadExecutionState(0x80000000);
+        tray?.Dispose();
         StopListening();
     }
 }

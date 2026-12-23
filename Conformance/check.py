@@ -188,6 +188,7 @@ SWIFT = {
     'apps.canonicalize': 'canonicalizerPrefersUserPathOverHigherSystemVersion',
     'clipboard.encrypt': 'clipboardHKDFSeparatesPayloadAndDedupKeys',
     'caffeine.parseDuration': 'caffeineParserHandlesValidHoursAndSuffixes',
+    'caffeine.statusItem': 'caffeineStatusItemShowsOnlyWhileActive',
     'scripts.metadata': 'scriptHeaderParsesRecognizedMetadata',
     'messages.reply': 'eventUsesExactChatAndLiteralText',
     'messages.search': 'searchByContactNameAndNickname',

@@ -78,9 +78,27 @@ internal static class Program
             Check("caffeine.toggle", Has("caffeine", "Turn on Caffeine"));
             Check("caffeine.off", Has("caffeine off", "Turn off Caffeine"));
             Check("caffeine.indefinite", Has("caffeine forever", "Keep awake indefinitely"));
-            Check("caffeine.configure", Has("caffeine 2h", "Keep awake for 120 minutes"));
+            Check("caffeine.configure", Has("caffeine 2h", "Keep awake for 2 hours"));
             Check("caffeine.parseDuration", !modules.Search("caffeine 0h").Any() && !modules.Search("caffeine 999h").Any());
             Check("caffeine.start", Has("caffeine 30m","Keep awake for 30 minutes"));
+            var options = modules.Search("caffeine").Single().Options!;
+            string[] Rows(string text) => options.Rows(text).Select(x => x.Title).ToArray();
+            Check("caffeine.screen-duration", Rows("").SequenceEqual(["Keep awake for 30 minutes", "Keep awake for 1 hour", "Keep awake for 2 hours", "Keep awake for 4 hours", "Keep awake indefinitely"])
+                && Rows("1.5").Single() == "Keep awake for 1 hour 30 minutes" && Rows("45m").Single() == "Keep awake for 45 minutes"
+                && new[] { "90m", "1h30m", "1 h 30 m", "1 hour 30 mins" }.All(x => Rows(x).Single() == "Keep awake for 1 hour 30 minutes")
+                && Rows("0").Length == 0 && Rows("999").Length == 0 && options.Rows("2h").Single().Detail.StartsWith("Until "));
+            string[] Menu() => modules.TrayMenu().Select(x => x.Title).ToArray();
+            modules.Search("caffeine 30m").Single().Run();
+            var ends = Menu()[0];
+            modules.TrayMenu().Single(x => x.Title == "Extend 30 minutes").Run!();
+            var extended = Menu()[0];
+            modules.Search("caffeine forever").Single().Run();
+            var forever = Menu();
+            modules.TrayMenu().Last().Run!();
+            byte[] dark = Tray.Draw(16, false), light = Tray.Draw(16, true);
+            Check("caffeine.statusItem", ends.Contains("On until") && extended.Contains("On until") && extended != ends
+                && forever.SequenceEqual(["Caffeine  ·  On indefinitely", "Turn off"]) && Has("caffeine", "Turn on Caffeine")
+                && Enumerable.Range(0, 256).Any(i => dark[i * 4 + 3] > 200 && dark[i * 4] == 255 && light[i * 4 + 3] > 200 && light[i * 4] == 0));
             Check("darkMode.module", Has("dark","Dark mode"));
             Check("darkMode.toggle", Has("light","Light mode") && !Has("dark","Light mode"));
             Check("clipboard.module", Has("clipboard", "Enable clipboard history"));
