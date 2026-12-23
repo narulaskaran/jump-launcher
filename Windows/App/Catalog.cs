@@ -7,11 +7,11 @@ using System.Windows.Media.Imaging;
 
 namespace Jump;
 
-// Index file: magic, count, then title, id, target and icon flag per app, followed by
+// Index file: magic, count, then title, id, target, administrator flag and icon flag per app, followed by
 // one fixed-size premultiplied BGRA block for each flagged app.
 internal static class Indexer
 {
-    internal const int Side = 64, IconBytes = Side * Side * 4, Magic = 0x314A584A;
+    internal const int Side = 64, IconBytes = Side * Side * 4, Magic = 0x324A584A;
 
     [DllImport("user32.dll")] static extern nint SetThreadDpiAwarenessContext(nint context);
 
@@ -22,7 +22,7 @@ internal static class Indexer
         {
             // Windows keeps a separate icon cache for DPI-aware threads that can hold stale placeholders.
             SetThreadDpiAwarenessContext(-1);
-            try { Write(output, Discover().Select(a => (a.Title, a.Id, a.Target, IconFor(@"shell:AppsFolder\" + a.Id) ?? IconFor(a.Target)))); code = 0; }
+            try { Write(output, Discover().Select(a => (a.Title, a.Id, a.Target, a.Admin, IconFor(@"shell:AppsFolder\" + a.Id) ?? IconFor(a.Target)))); code = 0; }
             catch (Exception e) { Program.Log("index", e); }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -31,7 +31,7 @@ internal static class Indexer
         return code;
     }
 
-    internal static void Write(string output, IEnumerable<(string Title, string Id, string? Target, byte[]? Icon)> source)
+    internal static void Write(string output, IEnumerable<(string Title, string Id, string? Target, bool Admin, byte[]? Icon)> source)
     {
         var apps = source.ToArray();
         using var file = new BinaryWriter(File.Create(output), Encoding.UTF8);
@@ -39,17 +39,22 @@ internal static class Indexer
         file.Write(apps.Length);
         foreach (var app in apps)
         {
-            file.Write(app.Title); file.Write(app.Id); file.Write(app.Target ?? ""); file.Write(app.Icon != null);
+            file.Write(app.Title); file.Write(app.Id); file.Write(app.Target ?? ""); file.Write(app.Admin); file.Write(app.Icon != null);
         }
         foreach (var app in apps) if (app.Icon != null) file.Write(app.Icon);
     }
 
-    static (string Title, string Id, string? Target)[] Discover()
+    // Desktop programs can be elevated. Store apps, documents and links cannot.
+    // Host environment 2 is a packaged desktop app such as Terminal, which has no target path.
+    internal static bool CanElevate(string? target, int host) => host == 2 ||
+        Path.GetExtension(target)?.ToLowerInvariant() is ".exe" or ".msc" or ".bat" or ".cmd" or ".com";
+
+    static (string Title, string Id, string? Target, bool Admin)[] Discover()
     {
         // Windows already merges per-user and common Start shortcuts with packaged apps in AppsFolder.
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;
         dynamic items = shell.NameSpace("shell:AppsFolder").Items();
-        var found = new Dictionary<string, (string Title, string Id, string? Target)>(StringComparer.OrdinalIgnoreCase);
+        var found = new Dictionary<string, (string Title, string Id, string? Target, bool Admin)>(StringComparer.OrdinalIgnoreCase);
         int count = items.Count;
         for (int i = 0; i < count; i++)
         {
@@ -61,7 +66,8 @@ internal static class Indexer
                 if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(id)) continue;
                 string? target = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
                 if (target == null || !Path.IsPathFullyQualified(target)) target = null;
-                found.TryAdd(id, (title, id, target));
+                object? host = item.ExtendedProperty("System.AppUserModel.HostEnvironment");
+                found.TryAdd(id, (title, id, target, CanElevate(target, host == null ? 0 : Convert.ToInt32(host))));
             }
             catch (COMException) { /* A stale shortcut must not invalidate the rest. */ }
         }
@@ -131,7 +137,7 @@ internal static class Indexer
     }
 }
 
-internal sealed record Entry(string Title, string Id, string? Target, long Icon = -1)
+internal sealed record Entry(string Title, string Id, string? Target, bool Admin = false, long Icon = -1)
 {
     public string Path => @"shell:AppsFolder\" + Id;
 }
@@ -163,13 +169,13 @@ internal sealed class Catalog(string directory)
                 if (reader.ReadInt32() != Indexer.Magic) throw new InvalidDataException();
                 int count = reader.ReadInt32();
                 if (count is < 0 or > 20000) throw new InvalidDataException();
-                var rows = new (string Title, string Id, string Target, bool Icon)[count];
-                for (int i = 0; i < count; i++) rows[i] = (reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadBoolean());
+                var rows = new (string Title, string Id, string Target, bool Admin, bool Icon)[count];
+                for (int i = 0; i < count; i++) rows[i] = (reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadBoolean(), reader.ReadBoolean());
                 long next = stream.Position;
                 var entries = new Entry[count];
                 for (int i = 0; i < count; i++)
                 {
-                    entries[i] = new(rows[i].Title, rows[i].Id, rows[i].Target.Length == 0 ? null : rows[i].Target, rows[i].Icon ? next : -1);
+                    entries[i] = new(rows[i].Title, rows[i].Id, rows[i].Target.Length == 0 ? null : rows[i].Target, rows[i].Admin, rows[i].Icon ? next : -1);
                     if (rows[i].Icon) next += Indexer.IconBytes;
                 }
                 if (next != stream.Length) throw new InvalidDataException();

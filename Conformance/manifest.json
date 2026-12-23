@@ -8,6 +8,7 @@
   "apps.quit": {"macOS": {"status": "implemented", "test": "wiring/apps.quit"}, "Windows": {"status": "implemented", "test": "commands/apps.quit"}},
   "apps.restart": {"macOS": {"status": "implemented", "test": "wiring/apps.restart"}, "Windows": {"status": "implemented", "test": "commands/apps.restart"}},
   "apps.reveal": {"macOS": {"status": "implemented", "test": "wiring/apps.reveal"}, "Windows": {"status": "implemented", "test": "commands/apps.reveal"}},
+  "apps.runAsAdministrator": {"macOS": {"status": "unsupported", "reason": "macOS apps request privileges themselves instead of being launched elevated."}, "Windows": {"status": "implemented", "test": "commands/apps.runAsAdministrator"}},
   "caffeine.configure": {"macOS": {"status": "implemented", "test": "wiring/caffeine.configure"}, "Windows": {"status": "implemented", "test": "commands/caffeine.configure"}},
   "caffeine.indefinite": {"macOS": {"status": "implemented", "test": "wiring/caffeine.indefinite"}, "Windows": {"status": "implemented", "test": "commands/caffeine.indefinite"}},
   "caffeine.module": {"macOS": {"status": "implemented", "test": "wiring/caffeine.module"}, "Windows": {"status": "implemented", "test": "commands/caffeine.module"}},

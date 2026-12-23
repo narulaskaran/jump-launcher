@@ -20,10 +20,27 @@ internal static class Program
     {
         // The shell loads dozens of extensions to list apps. A short-lived child keeps them out of the launcher.
         if (args is ["--index", var output]) return Indexer.Run(output);
+        if (args is ["--elevate", var app, var owner]) return Elevate(app, nint.Parse(owner));
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("fatal", e.ExceptionObject);
         Launch(args);
         if (Restart) Process.Start(Environment.ProcessPath!)?.Dispose();
         return 0;
+    }
+
+    // Waits for the administrator prompt here, so the launcher stays responsive and free of shell extensions.
+    static int Elevate(string app, nint owner)
+    {
+        try
+        {
+            // Windows reports failures over the owner, which also keeps the prompt in front.
+            Process.Start(new ProcessStartInfo(app) { UseShellExecute = true, Verb = "runas", ErrorDialog = true, ErrorDialogParentHandle = owner })?.Dispose();
+            return 0;
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            if (e.NativeErrorCode != 1223) Log("elevate", e); // 1223 is a declined prompt.
+            return 1;
+        }
     }
 
     // Separate from Main so the indexer never loads WPF.
