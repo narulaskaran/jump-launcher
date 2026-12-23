@@ -1,9 +1,38 @@
 ﻿# Jump for Windows
 
-Build with the .NET 10 SDK on Windows 11. `Windows/install.ps1` creates a standalone
-x64 build, installs it to `%LOCALAPPDATA%\Programs\Jump`, starts it at sign-in and
-launches it. Pass `-NoStartup` to skip sign-in. For development run
-`dotnet run -c Release --project Windows/App`.
+Requires Windows 11. Jump builds from source with the .NET 10 SDK.
+
+## One-shot install with a coding agent
+
+Copy this into Claude Code, Codex, Cursor, or any coding agent running on Windows (not inside WSL):
+
+```text
+Install Jump on this Windows 11 machine. Use winget to install Git (Git.Git) and the .NET 10 SDK (Microsoft.DotNet.SDK.10) if either is missing, then refresh PATH in the current shell. Clone https://github.com/narulaskaran/jump-launcher into ~/jump-launcher (or my preferred directory) and run `powershell -ExecutionPolicy Bypass -File Windows\install.ps1` from the clone. Confirm that Jump.exe is running from %LOCALAPPDATA%\Programs\Jump. Then tell me that Win+Space opens it, that it starts at sign-in, and whether PaletteBridge is running, since it conflicts with Jump.
+```
+
+## Manual build & install
+
+Paste into PowerShell. Skip the `winget` lines for tools you already have.
+
+```powershell
+winget install --id Git.Git -e --accept-source-agreements --accept-package-agreements
+winget install --id Microsoft.DotNet.SDK.10 -e --accept-source-agreements --accept-package-agreements
+
+# Pick up the new tools without reopening the terminal
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+
+git clone https://github.com/narulaskaran/jump-launcher.git "$HOME\jump-launcher"
+powershell -ExecutionPolicy Bypass -File "$HOME\jump-launcher\Windows\install.ps1"
+```
+
+The script creates a standalone x64 build, installs it to `%LOCALAPPDATA%\Programs\Jump`,
+starts it at sign-in and launches it. Add `-NoStartup` to skip sign-in.
+To update, run `git pull` in the clone and run the script again.
+
+For development run `dotnet run -c Release --project Windows/App`.
+
+## Using Jump
+
 Use `Jump.exe --background` at login. Launching it again toggles the existing panel.
 
 While running, Jump handles Win+Space and primary taskbar Start clicks.
