@@ -21,8 +21,9 @@ Swift and C# consume shared fixtures. Windows command tests check availability a
 | caffeine.module | Wiring only | `wiring/caffeine.module` | `commands/caffeine.module` |
 | caffeine.off | Wiring only | `wiring/caffeine.off` | `commands/caffeine.off` |
 | caffeine.parseDuration | Native test | `caffeineParserHandlesValidHoursAndSuffixes` | `commands/caffeine.parseDuration` |
-| caffeine.screen-duration | Wiring only | `wiring/caffeine.screen-duration` | Unsupported — Windows accepts inline durations instead of a dedicated screen. |
+| caffeine.screen-duration | Wiring only | `wiring/caffeine.screen-duration` | `commands/caffeine.screen-duration` |
 | caffeine.start | Wiring only | `wiring/caffeine.start` | `commands/caffeine.start` |
+| caffeine.statusItem | Native test | `caffeineStatusItemShowsOnlyWhileActive` | `commands/caffeine.statusItem` |
 | caffeine.toggle | Wiring only | `wiring/caffeine.toggle` | `commands/caffeine.toggle` |
 | calculator.copyFormatted | Wiring only | `wiring/calculator.copyFormatted` | `commands/calculator.copyFormatted` |
 | calculator.copyRaw | Wiring only | `wiring/calculator.copyRaw` | `commands/calculator.copyRaw` |

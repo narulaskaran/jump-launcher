@@ -13,7 +13,10 @@ using Microsoft.Win32;
 
 namespace Jump;
 
-internal record Item(string Title, string Detail, string Glyph, Action Run, string? Path = null, Func<ImageSource?>? Load = null, bool Stay = false)
+// A screen behind Tab. Rows receives the typed text.
+internal record Options(string Title, string Prompt, string NoMatch, Func<string, IEnumerable<Item>> Rows);
+
+internal record Item(string Title, string Detail, string Glyph, Action Run, string? Path = null, Func<ImageSource?>? Load = null, bool Stay = false, Options? Options = null)
 {
     public ImageSource? Icon => Load?.Invoke();
     // UI Automation reads this for list rows.
@@ -170,11 +173,11 @@ public partial class MainWindow : Window
         {
             var q = query.Text.Trim();
             var selected = keep ? (results.SelectedItem as Item)?.Title : null;
-            var rows = (settings ? Settings() : target != null ? apps.Actions(target) : Search(q)).Where(x => !settings && target == null || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            var rows = (settings ? Settings() : target?.Options != null ? target.Options.Rows(q) : target != null ? apps.Actions(target) : Search(q)).Where(x => !settings && target?.Path == null || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
             results.ItemsSource = rows;
             results.SelectedIndex = rows.Count == 0 ? -1 : Math.Max(0, rows.FindIndex(x => x.Title == selected));
             if (results.SelectedItem != null) results.ScrollIntoView(results.SelectedItem);
-            notice.Text = q.Length == 0 ? "Finding applications…" : "No matches. Try another name or command.";
+            notice.Text = q.Length == 0 ? "Finding applications…" : target?.Options is Options options ? options.NoMatch : "No matches. Try another name or command.";
             notice.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Hints();
         }
@@ -184,9 +187,9 @@ public partial class MainWindow : Window
     {
         var item = results.SelectedItem as Item;
         var q = query.Text;
-        ghost.Text = q.Length == 0 ? (settings ? "Search settings" : target != null ? "Search actions" : "Search apps and commands") : item != null && item.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) && item.Title.Length > q.Length ? q + item.Title[q.Length..] : "";
-        status.Text = settings ? "Jump settings" : target?.Title ?? "Jump";
-        keys.Text = (item?.Path != null ? "Ctrl K   Actions      " : "") + (settings || target != null ? "Esc   Back      " : "") + "Enter   Select";
+        ghost.Text = q.Length == 0 ? (settings ? "Search settings" : target?.Options != null ? target.Options.Prompt : target != null ? "Search actions" : "Search apps and commands") : target?.Options == null && item != null && item.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) && item.Title.Length > q.Length ? q + item.Title[q.Length..] : "";
+        status.Text = settings ? "Jump settings" : target?.Options?.Title ?? target?.Title ?? "Jump";
+        keys.Text = (item?.Path != null ? "Ctrl K   Actions      " : "") + (item?.Options != null ? "Tab   Options      " : "") + (settings || target != null ? "Esc   Back      " : "") + "Enter   Select";
     }
     void Open(Item? app)
     {
@@ -207,17 +210,19 @@ public partial class MainWindow : Window
             case Key.Escape:
                 if (settings || target != null) { settings = false; target = null; query.Text = previous; query.CaretIndex = previous.Length; Update(); query.Focus(); }
                 else Hide(); break;
-            case Key.K when Keyboard.Modifiers == ModifierKeys.Control && item?.Path != null: Open(item); break;
+            case Key.K when Keyboard.Modifiers == ModifierKeys.Control && (item?.Path != null || item?.Options != null): Open(item); break;
             case Key.OemComma when Keyboard.Modifiers == ModifierKeys.Control: Open(null); break;
-            case Key.Enter when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && (item?.Path != null || target != null):
+            case Key.Enter when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && (item?.Path != null || target?.Path != null):
                 // Never fall back to a normal launch when the app cannot be elevated.
                 if (apps.AdminAction(target ?? item!) is Item admin) Run(admin);
                 break;
             case Key.Enter: if (item != null) Run(item); break;
+            case Key.Tab when item?.Options != null: Open(item); break;
             case Key.Down:
             case Key.Up:
+            case Key.Tab when target?.Options != null:
                 int n = results.Items.Count;
-                if (n > 0) { results.SelectedIndex = (results.SelectedIndex + n + (e.Key == Key.Down ? 1 : -1)) % n; results.ScrollIntoView(results.SelectedItem); }
+                if (n > 0) { results.SelectedIndex = (results.SelectedIndex + n + (e.Key == Key.Up || Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1)) % n; results.ScrollIntoView(results.SelectedItem); }
                 break;
             case Key.PageDown:
             case Key.PageUp:
