@@ -65,6 +65,14 @@ internal sealed partial class Modules : IDisposable
         if (Matches("dark mode")) yield return new("Dark mode", "Windows and apps", "\uE708", () => Theme(false));
         if (Matches("light mode")) yield return new("Light mode", "Windows and apps", "\uE706", () => Theme(true));
 
+        // Match from the start of a name only, so a loose match never puts these under Enter.
+        bool Named(params string[] names) => q.Length > 2 && names.Any(x => x.StartsWith(q));
+        if (Named("restart computer", "restart pc", "reboot")) yield return new("Restart computer", "Asks first", "\uE777", Power.Restart);
+        if (Named("shut down computer", "shutdown", "power off", "turn off computer")) yield return new("Shut down computer", "Asks first", "\uE7E8", Power.ShutDown);
+        if (Named("sign out", "log out", "logout", "log off")) yield return new("Sign out", "Asks first", "\uF3B1", Power.SignOut);
+        if (Named("sleep", "suspend")) yield return new("Sleep", "Keeps apps open", "\uE708", Power.Sleep);
+        if (Named("lock computer", "lock screen")) yield return new("Lock", "Keeps apps running", "\uE72E", Power.Lock);
+
         if ((q.StartsWith("clear") || q.StartsWith("clipboard clear")) && Matches("clear clipboard history clipboard clear") && ClipboardEnabled)
             yield return new("Clear Jump clipboard history", "Delete all saved copies", "\uE74D", () =>
             {

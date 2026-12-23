@@ -98,6 +98,8 @@ WINDOWS_COMMANDS = {
     'Reload applications': 'core.reloadApplications', 'Restart Jump': 'core.restart',
     'Quit Jump': 'core.quit', 'Open scripts folder': 'scripts.module',
     'Turn off Caffeine': 'caffeine.off', 'Keep awake indefinitely': 'caffeine.indefinite',
+    'Restart computer': 'power.restart', 'Shut down computer': 'power.shutDown',
+    'Sign out': 'power.signOut', 'Sleep': 'power.sleep', 'Lock': 'power.lock',
     'Light mode': 'darkMode.toggle', 'Dark mode': 'darkMode.module',
     'Clear Jump clipboard history': 'clipboard.clear-all',
 }

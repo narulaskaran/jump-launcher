@@ -54,6 +54,8 @@ Do not run PaletteBridge alongside Jump. The original PowerToys shortcut stays a
 Try `notepad`, `1250*4`, `caffeine 30m`, `caffeine off`, `dark mode` or `light mode`.
 Run as administrator is also in Ctrl+K. Windows asks for approval each time. Store
 apps such as Calculator do not support it.
+Type `restart`, `shut down`, `sign out`, `sleep` or `lock` to control the computer. The first
+three ask for confirmation, and apps with unsaved work can still stop them.
 On the Caffeine row press Tab to pick a duration or type one, such as `45m`, `1h 30m` or `1.5` for hours.
 While Caffeine is on, a cup icon sits in the taskbar's notification area. Hover to
 see when it ends, or click it to extend or turn it off. Windows 11 puts new icons

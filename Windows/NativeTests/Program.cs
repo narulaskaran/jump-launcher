@@ -101,6 +101,14 @@ internal static class Program
                 && Enumerable.Range(0, 256).Any(i => dark[i * 4 + 3] > 200 && dark[i * 4] == 255 && light[i * 4 + 3] > 200 && light[i * 4] == 0));
             Check("darkMode.module", Has("dark","Dark mode"));
             Check("darkMode.toggle", Has("light","Light mode") && !Has("dark","Light mode"));
+            // Never run these rows. They act on the real computer.
+            Check("power.restart", Has("restart", "Restart computer") && Has("reboot", "Restart computer"));
+            Check("power.shutDown", Has("shut down", "Shut down computer") && Has("shutdown", "Shut down computer"));
+            Check("power.signOut", Has("sign out", "Sign out") && Has("log out", "Sign out"));
+            Check("power.sleep", Has("sleep", "Sleep"));
+            Check("power.lock", Has("lock", "Lock"));
+            string[] power = ["Restart computer", "Shut down computer", "Sign out", "Sleep", "Lock"];
+            Require(!new[] { "re", "sh", "lo", "start", "down", "out", "computer", "off", "clock", "restart jump" }.Any(x => modules.Search(x).Any(row => power.Contains(row.Title))), "partial matches never offer power commands");
             Check("clipboard.module", Has("clipboard", "Enable clipboard history"));
             modules.SetPreviewClipboard();
             Check("clipboard.screen-history", Has("clipboard history", "Synthetic test item"));

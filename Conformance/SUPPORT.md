@@ -51,6 +51,11 @@ Swift and C# consume shared fixtures. Windows command tests check availability a
 | messages.screen-picker | Wiring only | `wiring/messages.screen-picker` | Unsupported — iMessage requires the macOS Messages database and Apple events. |
 | messages.screen-thread | Wiring only | `wiring/messages.screen-thread` | Unsupported — iMessage requires the macOS Messages database and Apple events. |
 | messages.search | Native test | `searchByContactNameAndNickname` | Unsupported — iMessage requires the macOS Messages database and Apple events. |
+| power.lock | Native test | Unsupported — Not built for macOS. Use Lock Screen in the Apple menu. | `commands/power.lock` |
+| power.restart | Native test | Unsupported — Not built for macOS. Use Restart in the Apple menu. | `commands/power.restart` |
+| power.shutDown | Native test | Unsupported — Not built for macOS. Use Shut Down in the Apple menu. | `commands/power.shutDown` |
+| power.signOut | Native test | Unsupported — Not built for macOS. Use Log Out in the Apple menu. | `commands/power.signOut` |
+| power.sleep | Native test | Unsupported — Not built for macOS. Use Sleep in the Apple menu. | `commands/power.sleep` |
 | scripts.copyPath | Wiring only | `wiring/scripts.copyPath` | Unsupported — The Windows scripts folder is available without per-script path actions. |
 | scripts.edit | Wiring only | `wiring/scripts.edit` | Unsupported — Use the scripts folder to edit PowerShell files. |
 | scripts.metadata | Native test | `scriptHeaderParsesRecognizedMetadata` | `commands/scripts.metadata` |
